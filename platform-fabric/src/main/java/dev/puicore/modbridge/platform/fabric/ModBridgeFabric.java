@@ -43,6 +43,10 @@ public final class ModBridgeFabric implements DedicatedServerModInitializer {
         boolean geyser = FabricLoader.getInstance().isModLoaded("geyser-fabric");
         if (geyser) {
             new ServerMachineMenus().install();
+            if (FabricLoader.getInstance().isModLoaded("journeymap-api-fabric")
+                    && FabricLoader.getInstance().isModLoaded("journeymap")) {
+                JourneyMapBedrock.install();
+            }
         }
 
         boolean permissive = policy == Policy.PERMISSIVE && geyser;

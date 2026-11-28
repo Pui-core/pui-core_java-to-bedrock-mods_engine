@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 public final class ModBridgeFabric implements DedicatedServerModInitializer {
     static final Logger LOG = LoggerFactory.getLogger("modbridge");
     private static final Policy POLICY = Policy.parse(System.getProperty("modbridge.gate"));
+    private static ServerMachineMenus machineMenus;
 
     /** 現在の判定。Geyser の接続イベント（別スレッド）から読む。 */
     static final AtomicReference<Decision> DECISION = new AtomicReference<>();
@@ -42,7 +43,8 @@ public final class ModBridgeFabric implements DedicatedServerModInitializer {
         boolean stop = Boolean.getBoolean("modbridge.registryDump.stop");
         boolean geyser = FabricLoader.getInstance().isModLoaded("geyser-fabric");
         if (geyser) {
-            new ServerMachineMenus().install();
+            machineMenus = new ServerMachineMenus();
+            machineMenus.install();
         }
 
         boolean permissive = policy == Policy.PERMISSIVE && geyser;
@@ -86,11 +88,19 @@ public final class ModBridgeFabric implements DedicatedServerModInitializer {
         }
     }
 
-    /** 専用サーバーの最初のワールド保存より前に、読み込み済みのデータパックで strict の判定を行う。 */
+    /** 専用サーバーの最初のワールド保存より前に、Mode A の構成を検証する。 */
     public static void checkStartup(RecipeManager recipes) {
-        if (POLICY != Policy.STRICT || !FabricLoader.getInstance().isModLoaded("geyser-fabric")) {
+        if (machineMenus == null) {
             return;
         }
+        Decision strictDecision = POLICY == Policy.STRICT ? checkStrictGate(recipes) : null;
+        machineMenus.loadAdapters();
+        if (strictDecision != null) {
+            DECISION.set(strictDecision);
+        }
+    }
+
+    private static Decision checkStrictGate(RecipeManager recipes) {
         registerGate(POLICY);
         Decision decision;
         try {
@@ -102,7 +112,7 @@ public final class ModBridgeFabric implements DedicatedServerModInitializer {
             throw new IllegalStateException("modbridge: 重大な非対応が " + decision.total()
                     + " 件あるため起動を中断します（strict）。" + String.join(", ", decision.reasons()));
         }
-        DECISION.set(decision);
+        return decision;
     }
 
     private static String collectRegistry(MinecraftServer server) {

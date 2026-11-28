@@ -16,6 +16,7 @@ record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boo
     private static final String SUFFIX = ".config";
 
     static JourneyMapRules read(Identifier dimension) {
+        if (dimension.getPath().contains("/")) return DISABLED;
         Path directory = FabricLoader.getInstance().getGameDir().resolve("journeymap/server/6.0");
         try {
             JsonObject global = read(directory.resolve(PREFIX + "global" + SUFFIX));

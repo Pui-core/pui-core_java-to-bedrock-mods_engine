@@ -1,5 +1,7 @@
 package dev.puicore.modbridge.platform.fabric;
 
+import static dev.puicore.modbridge.platform.fabric.JourneyMapServerPlugin.MOD_ID;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapServerPlugin.api;
 import static net.minecraft.commands.Commands.literal;
 
 import java.time.Duration;
@@ -8,11 +10,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import journeymap.api.v2.common.JourneyMapPlugin;
 import journeymap.api.v2.common.waypoint.Waypoint;
 import journeymap.api.v2.common.waypoint.WaypointFactory;
-import journeymap.api.v2.server.IServerAPI;
-import journeymap.api.v2.server.IServerPlugin;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
@@ -30,35 +29,21 @@ import org.geysermc.cumulus.form.SimpleForm;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 
-@JourneyMapPlugin(apiVersion = "2.0.0")
-public final class JourneyMapBedrock implements IServerPlugin {
-    private static final String MOD_ID = "modbridge";
+final class JourneyMapBedrock {
     private static final String COMMAND = "jmbe";
     private static final int PAGE_SIZE = 12;
     private static final int PERSONAL_LIMIT = 128;
     private static final long FORM_LIFETIME = Duration.ofMinutes(2).toNanos();
-    private static volatile IServerAPI api;
-
-    @Override
-    public String getModId() {
-        return MOD_ID;
-    }
-
-    @Override
-    public void initialize(IServerAPI serverApi) {
-        api = serverApi;
-        ModBridgeFabric.LOG.info("[modbridge] JourneyMap server API connected");
-    }
 
     static void install() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
                 dispatcher.register(literal(COMMAND)
                         .requires(source -> source.getEntity() instanceof ServerPlayer player
-                                && api != null && connection(player) != null)
+                                && api() != null && connection(player) != null)
                         .executes(context -> open(context.getSource().getPlayerOrException()))));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.getPlayer();
-            if (api != null && connection(player) != null && rules(player).enabled()) {
+            if (api() != null && connection(player) != null && rules(player).enabled()) {
                 tell(player, "地図とウェイポイントを開くには /" + COMMAND);
             }
         });
@@ -66,7 +51,7 @@ public final class JourneyMapBedrock implements IServerPlugin {
 
     private static int open(ServerPlayer player) {
         GeyserConnection connection = connection(player);
-        if (connection == null || api == null) return 0;
+        if (connection == null || api() == null) return 0;
         var rules = rules(player);
         var form = SimpleForm.builder().title("JourneyMap");
         var actions = new ArrayList<Runnable>();
@@ -112,6 +97,7 @@ public final class JourneyMapBedrock implements IServerPlugin {
             return "表示できる文字で1〜32文字の名前を入力してください。";
         }
         var owner = player.getUUID();
+        var api = api();
         if (api.getWaypoints(owner).size() >= PERSONAL_LIMIT) {
             return "ウェイポイントが上限に達しています。";
         }
@@ -123,7 +109,7 @@ public final class JourneyMapBedrock implements IServerPlugin {
     }
 
     private static List<Waypoint> waypoints(ServerPlayer player, boolean shared) {
-        return shared ? api.getGlobalWaypoints() : api.getWaypoints(player.getUUID());
+        return shared ? api().getGlobalWaypoints() : api().getWaypoints(player.getUUID());
     }
 
     private static void showWaypoints(ServerPlayer player, GeyserConnection connection, boolean shared, int requestedPage) {
@@ -161,7 +147,7 @@ public final class JourneyMapBedrock implements IServerPlugin {
 
     private static void showWaypoint(ServerPlayer player, GeyserConnection connection, boolean shared, String guid, int page) {
         if (!allowed(player, shared)) return;
-        Waypoint point = shared ? api.getGlobalWaypoint(guid) : api.getWaypoint(player.getUUID(), guid);
+        Waypoint point = shared ? api().getGlobalWaypoint(guid) : api().getWaypoint(player.getUUID(), guid);
         if (point == null) {
             showWaypoints(player, connection, shared, page);
             return;
@@ -178,7 +164,7 @@ public final class JourneyMapBedrock implements IServerPlugin {
                 case 0 -> showWaypoints(player, connection, shared, page);
                 case 1 -> {
                     if (!shared && allowed(player, false)) {
-                        api.deletePlayerWaypoint(player.getUUID(), guid);
+                        api().deletePlayerWaypoint(player.getUUID(), guid);
                         showWaypoints(player, connection, false, page);
                     }
                 }
@@ -215,7 +201,7 @@ public final class JourneyMapBedrock implements IServerPlugin {
         map.set(DataComponents.CUSTOM_NAME, Component.literal("JourneyMap 周辺地図"));
         // 地図は他のプレイヤーへ渡せるため、共有ウェイポイントだけを描く。
         if (rules.waypoints()) {
-            api.getGlobalWaypoints().stream()
+            api().getGlobalWaypoints().stream()
                     .filter(point -> visibleOnMap(point, data))
                     .limit(MapItemSavedData.TRACKED_DECORATION_LIMIT - 1)
                     .forEach(point -> MapItemSavedData.addTargetDecoration(map, point.getBlockPos(),
@@ -229,10 +215,10 @@ public final class JourneyMapBedrock implements IServerPlugin {
         tell(player, "周辺地図を作りました。手に持つと移動した範囲が描かれます。");
     }
 
-    static boolean visibleOnMap(Waypoint point, MapItemSavedData data) {
+    private static boolean visibleOnMap(Waypoint point, MapItemSavedData data) {
         long dx = (long) point.getX() - data.centerX;
         long dz = (long) point.getZ() - data.centerZ;
-        return point.isEnabled() && point.showOnMap() && point.getDimensions().contains(data.dimension.identifier().toString())
+        return point.isEnabled() && point.showOnMap() && data.dimension.identifier().toString().equals(point.getPrimaryDimension())
                 && dx >= -64 && dx < 64 && dz >= -64 && dz < 64;
     }
 

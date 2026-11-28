@@ -44,7 +44,8 @@ public final class ModBridgeFabric implements DedicatedServerModInitializer {
         if (geyser) {
             new ServerMachineMenus().install();
             if (FabricLoader.getInstance().isModLoaded("journeymap-api-fabric")
-                    && FabricLoader.getInstance().isModLoaded("journeymap")) {
+                    && FabricLoader.getInstance().isModLoaded("fabric-command-api-v2")
+                    && JourneyMapServerPlugin.supportsInstalledVersion()) {
                 JourneyMapBedrock.install();
             }
         }

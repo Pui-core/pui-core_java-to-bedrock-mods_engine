@@ -1,0 +1,80 @@
+{
+  "namespace": "hud",
+  "root_panel": {
+    "modifications": [
+      {
+        "array_name": "controls",
+        "operation": "insert_back",
+        "value": [{ "journeymap_overlay@hud.modbridge_journeymap_overlay": {} }]
+      }
+    ]
+  },
+  "boss_health_panel": {
+    "bindings": [
+      { "binding_name": "#bar_visible", "binding_type": "collection", "binding_collection_name": "boss_bars" },
+      { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
+      {
+        "binding_type": "view",
+        "source_property_name": "(#bar_visible and ((#bossName - '') = #bossName))",
+        "target_property_name": "#visible"
+      }
+    ]
+  },
+  "modbridge_journeymap_overlay": {
+    "type": "grid",
+    "grid_dimension_binding": "#boss_grid_dimension",
+    "grid_item_template": "hud.modbridge_journeymap_row",
+    "grid_fill_direction": "vertical",
+    "collection_name": "boss_bars",
+    "anchor_from": "top_right",
+    "anchor_to": "top_right",
+    "size": [105, 12],
+    "offset": [-8, 18],
+    "layer": 22,
+    "bindings": [
+      { "binding_name": "(not #on_new_death_screen)", "binding_name_override": "#visible" }
+    ]
+  },
+  "modbridge_journeymap_row": {
+    "type": "panel",
+    "size": [105, 1],
+    "bindings": [
+      { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
+      {
+        "binding_type": "view",
+        "source_property_name": "(not ((#bossName - '') = #bossName))",
+        "target_property_name": "#visible"
+      }
+    ],
+    "controls": [
+      {
+        "map_background": {
+          "type": "image",
+          "texture": "textures/modbridge/journeymap_background",
+          "alpha": 0.88,
+          "size": [105, 100],
+          "anchor_from": "top_right",
+          "anchor_to": "top_right"
+        }
+      },
+      {
+        "map_tiles": {
+          "type": "label",
+          "text": "#bossName",
+          "color": [1.0, 1.0, 1.0],
+          "font_type": "default",
+          "font_scale_factor": 0.7,
+          "offset": [1, 1],
+          "size": [103, 99],
+          "shadow": false,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "text_alignment": "center",
+          "bindings": [
+            { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -14,16 +14,9 @@ import journeymap.api.v2.common.waypoint.Waypoint;
 import journeymap.api.v2.common.waypoint.WaypointFactory;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.MapItem;
-import net.minecraft.world.level.saveddata.maps.MapDecorationTypes;
-import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.geysermc.cumulus.form.CustomForm;
 import org.geysermc.cumulus.form.SimpleForm;
 import org.geysermc.geyser.api.GeyserApi;
@@ -36,11 +29,17 @@ final class JourneyMapBedrock {
     private static final long FORM_LIFETIME = Duration.ofMinutes(2).toNanos();
 
     static void install() {
+        JourneyMapViews.install();
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
                 dispatcher.register(literal(COMMAND)
                         .requires(source -> source.getEntity() instanceof ServerPlayer player
                                 && api() != null && connection(player) != null)
-                        .executes(context -> open(context.getSource().getPlayerOrException()))));
+                        .executes(context -> open(context.getSource().getPlayerOrException()))
+                        .then(literal("map").executes(context -> {
+                            var player = context.getSource().getPlayerOrException();
+                            var connection = connection(player);
+                            return connection == null ? 0 : JourneyMapViews.showMap(player, connection);
+                        }))));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.getPlayer();
             if (api() != null && connection(player) != null && rules(player).enabled()) {
@@ -49,15 +48,19 @@ final class JourneyMapBedrock {
         });
     }
 
-    private static int open(ServerPlayer player) {
+    static int open(ServerPlayer player) {
         GeyserConnection connection = connection(player);
         if (connection == null || api() == null) return 0;
         var rules = rules(player);
         var form = SimpleForm.builder().title("JourneyMap");
         var actions = new ArrayList<Runnable>();
-        if (rules.surfaceMap()) {
-            form.button("周辺の地図を作る");
-            actions.add(() -> makeMap(player));
+        if (JourneyMapViews.allowed(player, rules)) {
+            form.button("全画面地図");
+            actions.add(() -> JourneyMapViews.showMap(player, connection));
+            if (rules.minimap()) {
+                form.button(JourneyMapViews.isShown(player) ? "ミニマップを隠す" : "ミニマップを表示");
+                actions.add(() -> JourneyMapViews.toggle(player));
+            }
         }
         if (rules.personal()) {
             form.button("現在地をウェイポイントに登録").button("個人ウェイポイント");
@@ -180,49 +183,7 @@ final class JourneyMapBedrock {
         return name.substring(0, name.offsetByCodePoints(0, length));
     }
 
-    private static void makeMap(ServerPlayer player) {
-        var rules = rules(player);
-        if (!rules.surfaceMap()) return;
-        ItemStack blank = player.getMainHandItem();
-        if (player.isSpectator() || !blank.is(Items.MAP)) {
-            tell(player, "空っぽの地図を手に持ってから、もう一度選んでください。");
-            return;
-        }
-        var inventory = player.getInventory();
-        int remainderSlot = blank.getCount() == 1 ? inventory.getSelectedSlot() : inventory.getFreeSlot();
-        if (remainderSlot < 0) {
-            tell(player, "地図を入れるためにインベントリを1枠空けてください。");
-            return;
-        }
-        BlockPos pos = player.blockPosition();
-        var level = player.level();
-        ItemStack map = MapItem.create(level, pos.getX(), pos.getZ(), (byte) 0, true, false);
-        var data = MapItem.getSavedData(map, level);
-        map.set(DataComponents.CUSTOM_NAME, Component.literal("JourneyMap 周辺地図"));
-        // 地図は他のプレイヤーへ渡せるため、共有ウェイポイントだけを描く。
-        if (rules.waypoints()) {
-            api().getGlobalWaypoints().stream()
-                    .filter(point -> visibleOnMap(point, data))
-                    .limit(MapItemSavedData.TRACKED_DECORATION_LIMIT - 1)
-                    .forEach(point -> MapItemSavedData.addTargetDecoration(map, point.getBlockPos(),
-                            MOD_ID + ":" + point.getGuid(), MapDecorationTypes.RED_MARKER));
-        }
-        blank.shrink(1);
-        inventory.setItem(remainderSlot, blank);
-        inventory.setSelectedItem(map);
-        inventory.setChanged();
-        player.containerMenu.broadcastChanges();
-        tell(player, "周辺地図を作りました。手に持つと移動した範囲が描かれます。");
-    }
-
-    private static boolean visibleOnMap(Waypoint point, MapItemSavedData data) {
-        long dx = (long) point.getX() - data.centerX;
-        long dz = (long) point.getZ() - data.centerZ;
-        return point.isEnabled() && point.showOnMap() && data.dimension.identifier().toString().equals(point.getPrimaryDimension())
-                && dx >= -64 && dx < 64 && dz >= -64 && dz < 64;
-    }
-
-    private static <R> Consumer<R> onResponse(ServerPlayer player, GeyserConnection connection, Consumer<R> action) {
+    static <R> Consumer<R> onResponse(ServerPlayer player, GeyserConnection connection, Consumer<R> action) {
         var level = player.level();
         var server = level.getServer();
         long opened = System.nanoTime();
@@ -239,12 +200,12 @@ final class JourneyMapBedrock {
         };
     }
 
-    private static GeyserConnection connection(ServerPlayer player) {
+    static GeyserConnection connection(ServerPlayer player) {
         var geyser = GeyserApi.api();
         return geyser == null ? null : geyser.connectionByUuid(player.getUUID());
     }
 
-    private static JourneyMapRules rules(ServerPlayer player) {
+    static JourneyMapRules rules(ServerPlayer player) {
         return JourneyMapRules.read(player.level().dimension().identifier());
     }
 
@@ -253,7 +214,7 @@ final class JourneyMapBedrock {
         return shared ? rules.waypoints() : rules.personal();
     }
 
-    private static void tell(ServerPlayer player, String message) {
+    static void tell(ServerPlayer player, String message) {
         player.sendSystemMessage(Component.literal(message));
     }
 }

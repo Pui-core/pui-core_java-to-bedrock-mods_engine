@@ -10,8 +10,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 
 /** JourneyMap API 2.0 はサーバーの表示設定を公開していないため、6.0 の設定ファイルを参照する。 */
-record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boolean coordinates, boolean surfaceMap) {
-    private static final JourneyMapRules DISABLED = new JourneyMapRules(false, false, false, false, false);
+record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boolean coordinates, boolean surfaceMap, boolean minimap) {
+    private static final JourneyMapRules DISABLED = new JourneyMapRules(false, false, false, false, false, false);
     private static final String PREFIX = "journeymap.server.";
     private static final String SUFFIX = ".config";
 
@@ -31,9 +31,11 @@ record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boo
             boolean waypoints = enabled && flag(global, "allowWaypoints", true);
             boolean personal = !flag(effective, "globalWaypointsOnly", flag(global, "globalWaypointsOnly", false));
             boolean coordinates = !flag(effective, "hideCoordinates", flag(global, "hideCoordinates", false));
-            // 地図アイテムは他のプレイヤーにも渡せるので、全員への公開が許される範囲で作る。
+            // 統合版の地形表示は JourneyMap が全員に地表マッピングを許可する範囲に絞る。
             boolean surface = "ALL".equals(value(effective, "surfaceMapping", value(global, "surfaceMapping", "ALL")));
-            return new JourneyMapRules(enabled, waypoints, waypoints && personal, enabled && coordinates, enabled && surface);
+            boolean mini = flag(effective, "minimapEnabled", flag(global, "minimapEnabled", true));
+            return new JourneyMapRules(enabled, waypoints, waypoints && personal, enabled && coordinates, enabled && surface,
+                    enabled && surface && mini);
         } catch (IOException | JsonParseException | IllegalStateException failure) {
             ModBridgeFabric.LOG.warn("[modbridge] JourneyMap settings unavailable for {}", dimension, failure);
             return DISABLED;

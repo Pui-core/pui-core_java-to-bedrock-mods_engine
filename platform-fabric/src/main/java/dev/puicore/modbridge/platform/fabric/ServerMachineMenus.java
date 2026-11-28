@@ -36,6 +36,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.geysermc.cumulus.form.SimpleForm;
 import org.geysermc.geyser.api.GeyserApi;
 
@@ -45,7 +46,6 @@ final class ServerMachineMenus {
     private AdapterRegistry adapters;
 
     void install() {
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> loadAdapters());
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             if (adapters != null) {
                 try {
@@ -60,7 +60,7 @@ final class ServerMachineMenus {
                 && hand == InteractionHand.MAIN_HAND ? open(serverPlayer, hit.getBlockPos()) : InteractionResult.PASS);
     }
 
-    private void loadAdapters() {
+    void loadAdapters() {
         var trusted = Arrays.stream(System.getProperty("modbridge.adapters.trusted", "").split(","))
                 .map(String::strip).filter(id -> !id.isEmpty()).collect(Collectors.toUnmodifiableSet());
         FabricLoader loader = FabricLoader.getInstance();
@@ -70,8 +70,44 @@ final class ServerMachineMenus {
         var candidates = loader.getEntrypointContainers("modbridge-adapter", Adapter.class).stream()
                 .map(entry -> new AdapterRegistry.Candidate(entry.getProvider().getMetadata().getId(), entry::getEntrypoint))
                 .toList();
-        adapters = AdapterRegistry.load(candidates, trusted, mods, Mode.A, rules());
+        AdapterRegistry loaded = AdapterRegistry.load(candidates, trusted, mods, Mode.A, rules());
+        try {
+            validateMenus(loaded);
+        } catch (RuntimeException | Error failure) {
+            try {
+                loaded.close();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
+        }
+        adapters = loaded;
         adapters.activeAdapters().forEach(adapter -> ModBridgeFabric.LOG.info("[modbridge] adapter active: {}", adapter.id()));
+    }
+
+    private static void validateMenus(AdapterRegistry registry) {
+        for (var menu : registry.menus()) {
+            for (String id : menu.blocks().stream().sorted().toList()) {
+                var block = BuiltInRegistries.BLOCK.getOptional(Identifier.parse(id)).orElse(null);
+                if (block == null || block.defaultBlockState().isAir()) {
+                    throw new IllegalStateException("modbridge: 加工メニュー " + menu.id()
+                            + " の加工台 ID が未登録または空気です: " + id);
+                }
+            }
+            for (var recipe : menu.recipes()) {
+                String context = "modbridge: 加工メニュー " + menu.id() + " のレシピ " + recipe.id();
+                requireRecipeItem(context + " の材料", recipe.input().item());
+                requireRecipeItem(context + " の結果", recipe.output().item());
+            }
+        }
+    }
+
+    private static void requireRecipeItem(String context, String id) {
+        if (item(id) == null) {
+            throw new IllegalStateException(context + " ID が未登録または空気です: " + id);
+        }
     }
 
     private static List<Adapter> rules() {
@@ -152,6 +188,11 @@ final class ServerMachineMenus {
                 ? BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString() : "";
     }
 
+    private static Item item(String id) {
+        Item item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(id)).orElse(null);
+        return item == Items.AIR ? null : item;
+    }
+
     private record ServerAccess(ServerPlayer player) implements PlayerAccess {
         @Override
         public Position position() {
@@ -218,8 +259,5 @@ final class ServerMachineMenus {
             return true;
         }
 
-        private static Item item(String id) {
-            return BuiltInRegistries.ITEM.getOptional(Identifier.parse(id)).orElse(null);
-        }
     }
 }

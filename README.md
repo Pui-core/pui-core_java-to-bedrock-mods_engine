@@ -92,6 +92,8 @@ fixture の `pmb_fixture` を許可すると、`pmb_fixture:test_block` が加�
 
 `-Dmodbridge.adapters.rules=<JSONファイル>` では、対象の MOD・版・モードと加工内容を宣言できます。[Compressed Blocks 1.0.3 用の例](fixtures/adapter-rules/compressed-blocks.json)を指定すると、Bedrock から鍛冶台を操作して丸石9個を圧縮できます。ルールはサーバーの運用者が指定します。
 
+起動時に、有効な加工メニューの加工台・材料・結果の ID を実際の Java レジストリで確認します。未登録の ID または空気を参照している場合は、メニューと該当 ID をログに出し、最初のワールド保存と待ち受けの前に起動を中断します。
+
 Minecraft for Windows 26.65 で、認証付きの隔離 Fabric/Geyser に参加し、両方の加工画面と所持品・アクションバーへの反映を確認済みです。フォームを開いてから加工台の操作範囲を離れると、加工は行われず所持品が維持されました。
 
 ### JourneyMap を統合版から使う（Mode A）

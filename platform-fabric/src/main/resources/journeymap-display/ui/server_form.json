@@ -24,7 +24,7 @@
             { "binding_name": "#title_text", "binding_type": "global" },
             {
               "binding_type": "view",
-              "source_property_name": "(not (#title_text = '\uF4FFJourneyMap 地図'))",
+              "source_property_name": "(not (#title_text = 'JourneyMap 地図'))",
               "target_property_name": "#visible"
             }
           ]
@@ -38,7 +38,7 @@
             { "binding_name": "#title_text", "binding_type": "global" },
             {
               "binding_type": "view",
-              "source_property_name": "(#title_text = '\uF4FFJourneyMap 地図')",
+              "source_property_name": "(#title_text = 'JourneyMap 地図')",
               "target_property_name": "#visible"
             }
           ]
@@ -52,18 +52,13 @@
     "controls": [
       {
         "terrain": {
-          "type": "label",
-          "text": "#form_text",
-          "color": [1.0, 1.0, 1.0],
-          "font_type": "default",
-          "font_scale_factor": 0.8,
-          "size": ["61%", "100% - 12px"],
-          "offset": [6, 6],
-          "text_alignment": "center",
+          "type": "panel",
+          "size": ["63%", "100%"],
           "anchor_from": "top_left",
           "anchor_to": "top_left",
-          "bindings": [
-            { "binding_name": "#form_text", "binding_type": "global" }
+          "controls": [
+            { "map_tiles@server_form.modbridge_journeymap_canvas": {} },
+            { "caption@server_form.modbridge_journeymap_caption": {} }
           ]
         }
       },
@@ -78,6 +73,31 @@
           "$scrolling_pane_size": ["100% - 6px", "100%"],
           "$scroll_size": [5, "100%"]
         }
+      }
+    ]
+  },
+  "modbridge_journeymap_canvas": {
+    "type": "panel",
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "offset": [0, 2]
+  },
+  "modbridge_journeymap_caption": {
+    "type": "label",
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "offset": [0, 124],
+    "size": ["100%", 10],
+    "text": "#map_caption",
+    "text_alignment": "center",
+    "font_scale_factor": 0.8,
+    "color": "$main_header_text_color",
+    "bindings": [
+      { "binding_name": "#form_text", "binding_type": "global" },
+      {
+        "binding_type": "view",
+        "source_property_name": "#form_text",
+        "target_property_name": "#map_caption"
       }
     ]
   }

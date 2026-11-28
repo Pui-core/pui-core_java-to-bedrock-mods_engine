@@ -2,10 +2,12 @@ package dev.puicore.modbridge.platform.fabric;
 
 import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.onResponse;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.tell;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_WIDTH;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.MAP_HEIGHT;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.MAP_WIDTH;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.PERSONAL;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.PLAYER;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.SHARED;
-import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.glyph;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapServerPlugin.api;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapTerrain.BLOCKS_PER_PIXEL;
 
@@ -42,9 +44,6 @@ import org.geysermc.geyser.api.pack.option.ResourcePackOption;
 
 /** ミニマップと全画面のビューポート。地形と JourneyMap の地点をプレイヤー別に描く。 */
 final class JourneyMapViews {
-    private static final int HUD_WIDTH = 13;
-    private static final int MAP_WIDTH = 19;
-    private static final int MAP_HEIGHT = 15;
     private static final int ZOOM_LIMIT = 32;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int UPDATE_TICKS = 20;
@@ -165,7 +164,7 @@ final class JourneyMapViews {
             }
             var viewport = centered(player, HUD_WIDTH, HUD_WIDTH);
             String tiles = render(player, terrain, rules, viewport);
-            map.show(player, JourneyMapPresentation.HUD_MARKER + tiles);
+            map.show(player, tiles);
         }
     }
 
@@ -182,11 +181,7 @@ final class JourneyMapViews {
         JourneyMapTerrain terrain = JourneyMapTerrain.forPlayer(player);
         terrain.explore(player);
         String tiles = render(player, terrain, rules, viewport);
-        var instructions = new StringBuilder("N ↑\n").append(tiles)
-                .append("\n").append(glyph(PLAYER)).append(" 現在地");
-        if (rules.personal()) instructions.append("  ").append(glyph(PERSONAL)).append(" 個人");
-        if (rules.waypoints()) instructions.append("  ").append(glyph(SHARED)).append(" 共有");
-        instructions.append("\n1 マス = ").append(viewport.scale()).append(" ブロック");
+        var instructions = new StringBuilder(tiles).append("北が上  •  1 マス = ").append(viewport.scale()).append(" ブロック");
         if (rules.coordinates()) instructions.append("   X ").append(viewport.x()).append("  Z ").append(viewport.z());
         var form = SimpleForm.builder().title(JourneyMapPresentation.MAP_TITLE).content(instructions.toString());
         var actions = new ArrayList<Runnable>();
@@ -222,6 +217,7 @@ final class JourneyMapViews {
 
     private static String render(ServerPlayer player, JourneyMapTerrain terrain, JourneyMapRules rules, Viewport viewport) {
         int[] colors = new int[viewport.width() * viewport.height()];
+        int[] markers = new int[colors.length];
         for (int row = 0; row < viewport.height(); row++) {
             int z = viewport.z() + (row - viewport.height() / 2) * viewport.scale();
             for (int column = 0; column < viewport.width(); column++) {
@@ -232,24 +228,17 @@ final class JourneyMapViews {
         String dimension = player.level().dimension().identifier().toString();
         if (rules.waypoints()) {
             for (Waypoint point : api().getGlobalWaypoints()) {
-                markWaypoint(point, dimension, viewport, colors, SHARED);
+                markWaypoint(point, dimension, viewport, markers, SHARED);
             }
         }
         if (rules.personal()) {
             for (Waypoint point : api().getWaypoints(player.getUUID())) {
-                markWaypoint(point, dimension, viewport, colors, PERSONAL);
+                markWaypoint(point, dimension, viewport, markers, PERSONAL);
             }
         }
         int angle = Math.floorMod(Math.round((player.getYRot() + 180f) / 45f), 8);
-        viewport.mark(colors, player.getBlockX(), player.getBlockZ(), PLAYER + angle);
-        var text = new StringBuilder(colors.length + viewport.height());
-        for (int index = 0; index < colors.length; index++) {
-            if (index > 0 && index % viewport.width() == 0) {
-                text.append('\n');
-            }
-            text.append(glyph(colors[index]));
-        }
-        return text.toString();
+        viewport.mark(markers, player.getBlockX(), player.getBlockZ(), PLAYER + angle);
+        return JourneyMapPresentation.encode(colors, markers);
     }
 
     private static void markWaypoint(Waypoint point, String dimension, Viewport viewport, int[] colors, int marker) {

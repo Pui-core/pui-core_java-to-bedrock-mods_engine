@@ -15,7 +15,7 @@
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(#bar_visible and ((#bossName - '\uF4FE') = #bossName))",
+        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM2_') = #bossName))",
         "target_property_name": "#visible"
       }
     ]
@@ -28,8 +28,8 @@
     "collection_name": "boss_bars",
     "anchor_from": "top_right",
     "anchor_to": "top_right",
-    "size": [105, 12],
-    "offset": [-8, 18],
+    "size": [73, 12],
+    "offset": [-10, 12],
     "layer": 22,
     "bindings": [
       { "binding_name": "(not #on_new_death_screen)", "binding_name_override": "#visible" }
@@ -37,12 +37,12 @@
   },
   "modbridge_journeymap_row": {
     "type": "panel",
-    "size": [105, 1],
+    "size": [73, 1],
     "bindings": [
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#bossName - '\uF4FE') = #bossName))",
+        "source_property_name": "(not ((#bossName - 'PMBJM2_') = #bossName))",
         "target_property_name": "#visible"
       }
     ],
@@ -52,29 +52,19 @@
           "type": "image",
           "texture": "textures/modbridge/journeymap_background",
           "alpha": 0.88,
-          "size": [105, 100],
+          "size": [73, 73],
           "anchor_from": "top_right",
           "anchor_to": "top_right"
         }
       },
-      {
-        "map_tiles": {
-          "type": "label",
-          "text": "#bossName",
-          "color": [1.0, 1.0, 1.0],
-          "font_type": "default",
-          "font_scale_factor": 0.7,
-          "offset": [1, 1],
-          "size": [103, 99],
-          "shadow": false,
-          "anchor_from": "top_left",
-          "anchor_to": "top_left",
-          "text_alignment": "center",
-          "bindings": [
-            { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" }
-          ]
-        }
-      }
+      { "map_tiles@hud.modbridge_journeymap_canvas": {} }
     ]
+  },
+  "modbridge_journeymap_canvas": {
+    "type": "panel",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [4, 4],
+    "layer": 2
   }
 }

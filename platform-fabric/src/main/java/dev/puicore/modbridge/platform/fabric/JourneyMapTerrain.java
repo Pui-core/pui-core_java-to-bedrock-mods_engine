@@ -85,7 +85,8 @@ final class JourneyMapTerrain extends SavedData {
         }
         int localX = (x & 15) / BLOCKS_PER_PIXEL;
         int localZ = (z & 15) / BLOCKS_PER_PIXEL;
-        return Byte.toUnsignedInt(tile[localZ * CELLS_PER_CHUNK + localX]);
+        int color = Byte.toUnsignedInt(tile[localZ * CELLS_PER_CHUNK + localX]);
+        return color < 64 ? color : 0;
     }
 
     private static int sampleCoordinate(int cell) {

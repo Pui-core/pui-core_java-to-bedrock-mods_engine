@@ -28,7 +28,7 @@
     "collection_name": "boss_bars",
     "anchor_from": "top_right",
     "anchor_to": "top_right",
-    "size": [73, 12],
+    "size": [71, 12],
     "offset": [-10, 12],
     "layer": 22,
     "bindings": [
@@ -37,7 +37,7 @@
   },
   "modbridge_journeymap_row": {
     "type": "panel",
-    "size": [73, 1],
+    "size": [71, 1],
     "bindings": [
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
@@ -52,7 +52,7 @@
           "type": "image",
           "texture": "textures/modbridge/journeymap_background",
           "alpha": 0.88,
-          "size": [73, 73],
+          "size": [71, 71],
           "anchor_from": "top_right",
           "anchor_to": "top_right"
         }

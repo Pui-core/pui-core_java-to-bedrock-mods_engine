@@ -26,7 +26,8 @@ import net.minecraft.world.level.material.MapColor;
 final class JourneyMapPresentation {
     static final String FRAME_PREFIX = "PMBJM2_";
     static final String MAP_TITLE = "JourneyMap 地図";
-    static final int HUD_WIDTH = 13;
+    // 固定 Geyser はボスバー名を 256 文字に制限する。9×9×3 桁と接頭辞で 250 文字。
+    static final int HUD_WIDTH = 9;
     static final int MAP_WIDTH = 19;
     static final int MAP_HEIGHT = 15;
     static final int PLAYER = 1;
@@ -60,7 +61,7 @@ final class JourneyMapPresentation {
                     manifest.transferTo(zip);
                 }
                 zip.closeEntry();
-                writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_WIDTH, 5);
+                writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_WIDTH, 7);
                 writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, 8);
                 writePng(zip, "textures/modbridge/journeymap_background.png", draw(canvas -> fill(canvas, 0x121c24)));
                 for (int color = 0; color < 64; color++) {

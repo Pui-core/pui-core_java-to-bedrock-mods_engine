@@ -45,6 +45,7 @@ import org.geysermc.geyser.api.pack.option.ResourcePackOption;
 /** ミニマップと全画面のビューポート。地形と JourneyMap の地点をプレイヤー別に描く。 */
 final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
+    private static final int HUD_BLOCKS_PER_TILE = 6;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int UPDATE_TICKS = 20;
     private static final Map<UUID, MiniMap> minimaps = new HashMap<>();
@@ -162,7 +163,7 @@ final class JourneyMapViews {
                 map.hide();
                 continue;
             }
-            var viewport = centered(player, HUD_WIDTH, HUD_WIDTH);
+            var viewport = centered(player, HUD_WIDTH, HUD_WIDTH).zoom(HUD_BLOCKS_PER_TILE);
             String tiles = render(player, terrain, rules, viewport);
             map.show(player, tiles);
         }
@@ -241,9 +242,9 @@ final class JourneyMapViews {
         return JourneyMapPresentation.encode(colors, markers);
     }
 
-    private static void markWaypoint(Waypoint point, String dimension, Viewport viewport, int[] colors, int marker) {
+    private static void markWaypoint(Waypoint point, String dimension, Viewport viewport, int[] markers, int marker) {
         if (point.isEnabled() && point.showOnMap() && dimension.equals(point.getPrimaryDimension())) {
-            viewport.mark(colors, point.getX(), point.getZ(), marker);
+            viewport.mark(markers, point.getX(), point.getZ(), marker);
         }
     }
 

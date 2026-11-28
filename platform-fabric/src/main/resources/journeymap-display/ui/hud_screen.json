@@ -15,7 +15,7 @@
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(#bar_visible and ((#bossName - '') = #bossName))",
+        "source_property_name": "(#bar_visible and ((#bossName - '\uF4FE') = #bossName))",
         "target_property_name": "#visible"
       }
     ]
@@ -42,7 +42,7 @@
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#bossName - '') = #bossName))",
+        "source_property_name": "(not ((#bossName - '\uF4FE') = #bossName))",
         "target_property_name": "#visible"
       }
     ],

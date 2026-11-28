@@ -11,10 +11,13 @@ import static dev.puicore.modbridge.platform.fabric.JourneyMapTerrain.BLOCKS_PER
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import journeymap.api.v2.common.waypoint.Waypoint;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -28,9 +31,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
 import org.geysermc.cumulus.form.SimpleForm;
+import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.EventRegistrar;
+import org.geysermc.geyser.api.event.EventSubscriber;
 import org.geysermc.geyser.api.event.bedrock.SessionLoadResourcePacksEvent;
 import org.geysermc.geyser.api.pack.PackCodec;
 import org.geysermc.geyser.api.pack.ResourcePack;
@@ -44,37 +49,77 @@ final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final Map<UUID, MiniMap> minimaps = new HashMap<>();
-    private static boolean available;
+    private static final Map<Identifier, JourneyMapRules> rulesByDimension = new HashMap<>();
+    private static final Set<GeyserConnection> packRecipients =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static Runnable unregisterPack;
 
     private JourneyMapViews() {}
 
     static void install() {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> registerPack());
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> minimaps.remove(handler.getPlayer().getUUID()));
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> minimaps.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            clearPackRegistration();
+            minimaps.clear();
+            rulesByDimension.clear();
+        });
         ServerTickEvents.END_SERVER_TICK.register(JourneyMapViews::updateMinimaps);
     }
 
     private static void registerPack() {
+        clearPackRegistration();
         try {
             var geyser = GeyserApi.api();
             var folder = FabricLoader.getInstance().getConfigDir().resolve("modbridge");
             var path = JourneyMapPresentation.makePack(folder);
             var pack = ResourcePack.create(PackCodec.path(path));
-            geyser.eventBus().subscribe(EventRegistrar.of(JourneyMapViews.class), SessionLoadResourcePacksEvent.class,
-                    event -> event.register(pack, new ResourcePackOption<?>[0]));
-            available = true;
+            var bus = geyser.eventBus();
+            EventSubscriber<EventRegistrar, SessionLoadResourcePacksEvent> registration =
+                    bus.subscribe(EventRegistrar.of(JourneyMapViews.class), SessionLoadResourcePacksEvent.class,
+                    event -> {
+                        if (packsRequired(geyser)) {
+                            event.register(pack, new ResourcePackOption<?>[0]);
+                            packRecipients.add(event.connection());
+                        }
+                    });
+            unregisterPack = () -> bus.unsubscribe(registration);
             ModBridgeFabric.LOG.info("[modbridge] JourneyMap display resource pack ready: {}", path.getFileName());
+            if (!packsRequired(geyser)) {
+                ModBridgeFabric.LOG.warn("[modbridge] JourneyMap display needs Geyser gameplay.force-resource-packs");
+            }
         } catch (IOException | RuntimeException failure) {
             ModBridgeFabric.LOG.error("[modbridge] JourneyMap display resource pack unavailable", failure);
         }
     }
 
+    private static void clearPackRegistration() {
+        if (unregisterPack != null) {
+            unregisterPack.run();
+            unregisterPack = null;
+        }
+        packRecipients.clear();
+    }
+
+    private static boolean packsRequired(GeyserApi geyser) {
+        // 固定版 Geyser の公開 API は、パックを必須にする現在の設定を公開していない。
+        return geyser instanceof GeyserImpl impl && impl.config().gameplay().forceResourcePacks();
+    }
+
     static boolean allowed(ServerPlayer player, JourneyMapRules rules) {
-        return available && rules.surfaceMap() && !player.level().dimensionType().hasCeiling();
+        return unregisterPack != null && rules.surfaceMap() && !player.level().dimensionType().hasCeiling()
+                && packsRequired(GeyserApi.api());
+    }
+
+    static boolean hasDisplayPack(GeyserConnection connection) {
+        return connection != null && packRecipients.contains(connection);
     }
 
     static void toggle(ServerPlayer player) {
+        var rules = JourneyMapBedrock.rules(player);
+        if (!allowed(player, rules) || !rules.minimap()) {
+            return;
+        }
         MiniMap map = minimaps.computeIfAbsent(player.getUUID(), ignored -> new MiniMap());
         map.enabled = !map.enabled;
         if (!map.enabled) {
@@ -89,16 +134,25 @@ final class JourneyMapViews {
     }
 
     private static void updateMinimaps(MinecraftServer server) {
-        if (!available || api() == null || server.getTickCount() % 20 != 0) {
+        if (unregisterPack == null || api() == null) {
             return;
         }
-        var byDimension = new HashMap<Identifier, JourneyMapRules>();
+        int second = 20;
+        int phase = Math.floorMod(server.getTickCount(), second);
+        if (phase == 0) {
+            rulesByDimension.clear();
+        }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (JourneyMapBedrock.connection(player) == null) {
+            if (Math.floorMod(player.getUUID().hashCode(), second) != phase) {
+                continue;
+            }
+            if (!hasDisplayPack(JourneyMapBedrock.connection(player))) {
+                MiniMap previous = minimaps.get(player.getUUID());
+                if (previous != null) previous.hide();
                 continue;
             }
             var dimension = player.level().dimension().identifier();
-            var rules = byDimension.computeIfAbsent(dimension, JourneyMapRules::read);
+            var rules = rulesByDimension.computeIfAbsent(dimension, JourneyMapRules::read);
             MiniMap map = minimaps.computeIfAbsent(player.getUUID(), ignored -> new MiniMap());
             if (!allowed(player, rules) || player.isSpectator() || !player.isAlive()) {
                 map.hide();
@@ -122,7 +176,7 @@ final class JourneyMapViews {
 
     private static int showMap(ServerPlayer player, GeyserConnection connection, Viewport viewport) {
         JourneyMapRules rules = JourneyMapBedrock.rules(player);
-        if (!allowed(player, rules) || player.isSpectator() || !player.isAlive()) {
+        if (!hasDisplayPack(connection) || !allowed(player, rules) || player.isSpectator() || !player.isAlive()) {
             tell(player, "このディメンションでは地図を表示できません。");
             return 0;
         }

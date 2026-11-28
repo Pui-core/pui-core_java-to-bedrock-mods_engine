@@ -96,7 +96,7 @@ Minecraft for Windows 26.65 で、認証付きの隔離 Fabric/Geyser に参加�
 
 ### JourneyMap を統合版から使う（Mode A）
 
-サーバーの `mods/` に Fabric 用の JourneyMap 26.3-6.0.11 と、この対応を含む `modbridge-fabric` を置きます。Geyser は地図表示用のリソースパックを参加時に配ります。パックを受け入れてワールドに入ると、サーバーの設定が許可する場所で以下の操作ができます。
+サーバーの `mods/` に Fabric 用の JourneyMap 26.3-6.0.11 と、この対応を含む `modbridge-fabric` を置きます。地図表示に使う Geyser の設定は `gameplay.force-resource-packs: true` です。Geyser が参加時に配る地図表示用のリソースパックを受け入れてワールドに入ると、サーバーの設定が許可する場所で以下の操作ができます。
 
 - **常時表示のミニマップ**。右上で周辺の地表、自分の向き、個人・共有の地点を確認できます。`/jmbe` から表示を切り替えられます。
 - **全画面地図**。`/jmbe map` で開き、方向ボタンで移動し、拡大・縮小できます。通った場所の地表はプレイヤー別に保存します。

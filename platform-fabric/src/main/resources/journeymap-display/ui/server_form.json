@@ -24,7 +24,7 @@
             { "binding_name": "#title_text", "binding_type": "global" },
             {
               "binding_type": "view",
-              "source_property_name": "(not (#title_text = 'JourneyMap 地図'))",
+              "source_property_name": "(not (#title_text = '\uF4FFJourneyMap 地図'))",
               "target_property_name": "#visible"
             }
           ]
@@ -38,7 +38,7 @@
             { "binding_name": "#title_text", "binding_type": "global" },
             {
               "binding_type": "view",
-              "source_property_name": "(#title_text = 'JourneyMap 地図')",
+              "source_property_name": "(#title_text = '\uF4FFJourneyMap 地図')",
               "target_property_name": "#visible"
             }
           ]

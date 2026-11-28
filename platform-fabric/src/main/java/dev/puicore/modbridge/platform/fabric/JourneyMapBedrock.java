@@ -54,7 +54,7 @@ final class JourneyMapBedrock {
         var rules = rules(player);
         var form = SimpleForm.builder().title("JourneyMap");
         var actions = new ArrayList<Runnable>();
-        if (JourneyMapViews.allowed(player, rules)) {
+        if (JourneyMapViews.hasDisplayPack(connection) && JourneyMapViews.allowed(player, rules)) {
             form.button("全画面地図");
             actions.add(() -> JourneyMapViews.showMap(player, connection));
             if (rules.minimap()) {

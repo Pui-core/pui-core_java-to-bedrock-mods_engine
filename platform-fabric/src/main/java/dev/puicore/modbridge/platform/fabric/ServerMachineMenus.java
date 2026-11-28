@@ -13,8 +13,8 @@ import dev.puicore.modbridge.core.ir.BridgeIr.Mode;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -216,7 +216,10 @@ final class ServerMachineMenus {
 
         @Override
         public List<Stack> inventory() {
-            Inventory inventory = player.getInventory();
+            return snapshot(player.getInventory());
+        }
+
+        private static List<Stack> snapshot(Inventory inventory) {
             return IntStream.range(0, inventory.getNonEquipmentItems().size()).mapToObj(slot -> {
                 ItemStack stack = inventory.getItem(slot);
                 return stack.isEmpty() ? Stack.EMPTY : new Stack(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
@@ -233,31 +236,87 @@ final class ServerMachineMenus {
 
         @Override
         public boolean replaceInventory(List<Stack> expected, List<Stack> updated) {
-            if (!inventory().equals(expected) || expected.size() != updated.size()) {
+            Inventory inventory = player.getInventory();
+            if (expected.size() != updated.size() || !snapshot(inventory).equals(expected)) {
                 return false;
             }
-            var changes = new LinkedHashMap<Integer, ItemStack>();
+            var changes = new ArrayList<SlotChange>();
             for (int slot = 0; slot < updated.size(); slot++) {
                 Stack next = updated.get(slot);
                 if (expected.get(slot).equals(next)) {
                     continue;
                 }
-                if (next.count() == 0) {
-                    changes.put(slot, ItemStack.EMPTY);
-                } else {
+                ItemStack replacement = ItemStack.EMPTY;
+                if (next.count() > 0) {
                     Item item = item(next.item());
                     if (item == null) {
                         return false;
                     }
-                    changes.put(slot, new ItemStack(item, next.count()));
+                    replacement = new ItemStack(item, next.count());
                 }
+                changes.add(new SlotChange(slot, inventory.getItem(slot).copy(), replacement));
             }
-            Inventory inventory = player.getInventory();
-            changes.forEach(inventory::setItem);
-            inventory.setChanged();
-            player.containerMenu.broadcastChanges();
+            int attempted = 0;
+            try {
+                while (attempted < changes.size()) {
+                    SlotChange change = changes.get(attempted++);
+                    inventory.setItem(change.slot(), change.replacement());
+                }
+                inventory.setChanged();
+            } catch (RuntimeException failure) {
+                // setItem が書き込んだ後で例外を返す場合も、直前に試したスロットを復元する。
+                boolean restored = restore(inventory, changes, attempted, failure);
+                synchronizeMenu();
+                if (!restored) {
+                    throw failure;
+                }
+                ModBridgeFabric.LOG.warn("[modbridge] 加工中の在庫更新に失敗したため、更新前のスロットを復元しました", failure);
+                return false;
+            }
+            synchronizeMenu();
             return true;
         }
 
+        private static boolean restore(Inventory inventory, List<SlotChange> changes, int attempted, RuntimeException failure) {
+            boolean restored = true;
+            for (int index = attempted - 1; index >= 0; index--) {
+                SlotChange change = changes.get(index);
+                try {
+                    inventory.setItem(change.slot(), change.original());
+                } catch (RuntimeException rollbackFailure) {
+                    restored = false;
+                    if (rollbackFailure != failure) {
+                        failure.addSuppressed(rollbackFailure);
+                    }
+                }
+            }
+            try {
+                inventory.setChanged();
+            } catch (RuntimeException markFailure) {
+                if (markFailure != failure) {
+                    failure.addSuppressed(markFailure);
+                }
+            }
+            return restored;
+        }
+
+        private void synchronizeMenu() {
+            var menu = player.containerMenu;
+            try {
+                menu.broadcastChanges();
+            } catch (RuntimeException syncFailure) {
+                // 差分の通知が途中で失敗しても、確定した所持品をまるごと送り直す。
+                try {
+                    menu.broadcastFullState();
+                } catch (RuntimeException fullSyncFailure) {
+                    if (fullSyncFailure != syncFailure) {
+                        syncFailure.addSuppressed(fullSyncFailure);
+                    }
+                    ModBridgeFabric.LOG.warn("[modbridge] 加工後のインベントリ同期に失敗しました", syncFailure);
+                }
+            }
+        }
+
+        private record SlotChange(int slot, ItemStack original, ItemStack replacement) {}
     }
 }

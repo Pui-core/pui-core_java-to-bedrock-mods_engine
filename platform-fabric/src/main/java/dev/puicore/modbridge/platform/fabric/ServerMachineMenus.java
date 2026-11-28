@@ -102,7 +102,12 @@ final class ServerMachineMenus {
             return InteractionResult.PASS;
         }
         var target = new Target(level.dimension().identifier().toString(), pos.getX(), pos.getY(), pos.getZ(), block);
-        var view = sessions.open(playerId, target, menu, new ServerAccess(player)).orElse(null);
+        var attempt = sessions.openIfIdle(playerId, target, menu, new ServerAccess(player));
+        if (attempt.alreadyOpen()) {
+            // バニラの鍛冶台などを開くと先のフォームを閉じてしまうため、連続操作もここで受け止める。
+            return InteractionResult.SUCCESS_SERVER;
+        }
+        var view = attempt.view();
         if (view == null) {
             return InteractionResult.PASS;
         }
@@ -112,11 +117,15 @@ final class ServerMachineMenus {
         view.menu().recipes().forEach(recipe -> form.button(recipe.label()));
         form.validResultHandler(response -> server.execute(() -> handle(server, playerId, token, response.clickedButtonId())));
         form.closedOrInvalidResultHandler(() -> server.execute(() -> sessions.cancel(playerId, token)));
-        if (!connection.sendForm(form)) {
-            sessions.cancel(playerId, token);
-            return InteractionResult.PASS;
+        boolean sent = false;
+        try {
+            sent = connection.sendForm(form.build());
+        } finally {
+            if (!sent) {
+                sessions.cancel(playerId, token);
+            }
         }
-        return InteractionResult.SUCCESS_SERVER;
+        return sent ? InteractionResult.SUCCESS_SERVER : InteractionResult.PASS;
     }
 
     private void handle(MinecraftServer server, UUID playerId, UUID token, int choice) {

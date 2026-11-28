@@ -2,7 +2,10 @@ package dev.puicore.modbridge.core.adapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.puicore.modbridge.core.adapter.Adapter.Capability;
 import dev.puicore.modbridge.core.adapter.Adapter.Descriptor;
@@ -145,6 +148,30 @@ class MachineSessionsTest {
         clock.set(Duration.ofSeconds(1).toNanos());
         assertEquals(Result.EXPIRED, sessions.select(player, expired.token(), 0, access));
         assertEquals(List.of(input(3), Stack.EMPTY), access.inventory());
+    }
+
+    @Test
+    void 連続操作は先のフォームを保持し期限後に新しい画面を開ける() {
+        Player access = new Player(List.of(input(4), Stack.EMPTY));
+        var first = sessions.openIfIdle(player, TARGET, MENU, access).view();
+        assertNotNull(first);
+        var duplicate = sessions.openIfIdle(player, TARGET, MENU, access);
+        assertTrue(duplicate.alreadyOpen());
+        assertNull(duplicate.view());
+        UUID other = UUID.randomUUID();
+        assertNotNull(sessions.openIfIdle(other, TARGET, MENU, access).view());
+        assertEquals(Result.APPLIED, sessions.select(player, first.token(), 0, access));
+        assertEquals(Result.STALE, sessions.select(player, first.token(), 0, access));
+
+        var old = sessions.openIfIdle(player, TARGET, MENU, access).view();
+        assertNotNull(old);
+        clock.set(Duration.ofSeconds(1).toNanos());
+        var next = sessions.openIfIdle(player, TARGET, MENU, access).view();
+        assertNotNull(next);
+        sessions.cancel(player, old.token());
+        assertEquals(Result.STALE, sessions.select(player, old.token(), 0, access));
+        assertEquals(Result.APPLIED, sessions.select(player, next.token(), 0, access));
+        assertEquals(List.of(Stack.EMPTY, new Stack(OUTPUT, 4, 16, true)), access.inventory());
     }
 
     @Test

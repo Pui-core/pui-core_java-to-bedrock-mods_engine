@@ -73,6 +73,9 @@ public final class MachineSessions {
 
     public record View(UUID token, Menu menu) {}
 
+    /** 加工画面の表示要求。新しく開けた場合に view がある。 */
+    public record OpenAttempt(View view, boolean alreadyOpen) {}
+
     private record Session(UUID token, Target target, Menu menu, long opened) {}
 
     private final Map<UUID, Session> active = new HashMap<>();
@@ -92,17 +95,29 @@ public final class MachineSessions {
     }
 
     public Optional<View> open(UUID player, Target target, Menu menu, PlayerAccess access) {
+        return Optional.ofNullable(open(player, target, menu, access, true).view());
+    }
+
+    /** 連続したブロック操作で、応答を待っている画面を置き換えない。 */
+    public OpenAttempt openIfIdle(UUID player, Target target, Menu menu, PlayerAccess access) {
+        return open(player, target, menu, access, false);
+    }
+
+    private OpenAttempt open(UUID player, Target target, Menu menu, PlayerAccess access, boolean replace) {
         Objects.requireNonNull(player);
         if (!menu.blocks().contains(target.block()) || checkTarget(target, menu, access) != null) {
-            return Optional.empty();
+            return new OpenAttempt(null, false);
         }
-        UUID token = UUID.randomUUID();
         synchronized (active) {
             long now = clock.getAsLong();
             active.values().removeIf(session -> now - session.opened() >= lifetime);
+            if (!replace && active.containsKey(player)) {
+                return new OpenAttempt(null, true);
+            }
+            UUID token = UUID.randomUUID();
             active.put(player, new Session(token, target, menu, now));
+            return new OpenAttempt(new View(token, menu), false);
         }
-        return Optional.of(new View(token, menu));
     }
 
     public Result select(UUID player, UUID token, int selection, PlayerAccess access) {

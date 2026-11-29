@@ -7,6 +7,7 @@ import dev.puicore.modbridge.core.adapter.Adapter.Menu;
 import dev.puicore.modbridge.core.ir.BridgeIr.Kind;
 import dev.puicore.modbridge.core.ir.BridgeIr.Mode;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,11 +27,13 @@ public final class AdapterRegistry implements AutoCloseable {
         }
     }
 
-    private record Mapping(Kind kind, String source) {}
+    public record IdentifierMapping(Kind kind, String source, String destination) {}
+
+    private record MappingSource(Kind kind, String id) {}
 
     private final List<Adapter> adapters = new ArrayList<>();
     private final List<Descriptor> descriptors = new ArrayList<>();
-    private final Map<Mapping, String> mappings = new HashMap<>();
+    private final Map<MappingSource, String> mappings = new HashMap<>();
     private final Map<String, Menu> machines = new HashMap<>();
     private final Set<String> menuIds = new HashSet<>();
     private boolean closed;
@@ -96,7 +99,14 @@ public final class AdapterRegistry implements AutoCloseable {
     }
 
     public Optional<String> mapping(Kind kind, String source) {
-        return Optional.ofNullable(mappings.get(new Mapping(kind, source)));
+        return Optional.ofNullable(mappings.get(new MappingSource(kind, source)));
+    }
+
+    public List<IdentifierMapping> mappings() {
+        return mappings.entrySet().stream()
+                .map(entry -> new IdentifierMapping(entry.getKey().kind(), entry.getKey().id(), entry.getValue()))
+                .sorted(Comparator.comparing(IdentifierMapping::kind).thenComparing(IdentifierMapping::source))
+                .toList();
     }
 
     public Optional<Menu> menuForBlock(String block) {
@@ -104,7 +114,7 @@ public final class AdapterRegistry implements AutoCloseable {
     }
 
     public List<Menu> menus() {
-        return machines.values().stream().distinct().sorted(java.util.Comparator.comparing(Menu::id)).toList();
+        return machines.values().stream().distinct().sorted(Comparator.comparing(Menu::id)).toList();
     }
 
     @Override
@@ -143,7 +153,7 @@ public final class AdapterRegistry implements AutoCloseable {
             require(Capability.IDENTIFIER_MAPPING);
             Ids.require(source);
             Ids.require(destination);
-            if (mappings.putIfAbsent(new Mapping(Objects.requireNonNull(kind), source), destination) != null) {
+            if (mappings.putIfAbsent(new MappingSource(Objects.requireNonNull(kind), source), destination) != null) {
                 throw new IllegalArgumentException("同じ識別子の対応付けが重複: " + source);
             }
         }

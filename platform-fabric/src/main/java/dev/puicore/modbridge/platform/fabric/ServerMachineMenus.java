@@ -72,7 +72,7 @@ final class ServerMachineMenus {
                 .toList();
         AdapterRegistry loaded = AdapterRegistry.load(candidates, trusted, mods, Mode.A, rules());
         try {
-            validateMenus(loaded);
+            validateAdapters(loaded);
         } catch (RuntimeException | Error failure) {
             try {
                 loaded.close();
@@ -87,7 +87,12 @@ final class ServerMachineMenus {
         adapters.activeAdapters().forEach(adapter -> ModBridgeFabric.LOG.info("[modbridge] adapter active: {}", adapter.id()));
     }
 
-    private static void validateMenus(AdapterRegistry registry) {
+    private static void validateAdapters(AdapterRegistry registry) {
+        var mappings = registry.mappings();
+        if (!mappings.isEmpty()) {
+            throw new IllegalStateException("modbridge: Bedrock 識別子の変更は Mode B のパック生成で指定してください: "
+                    + mappings.getFirst().source());
+        }
         for (var menu : registry.menus()) {
             for (String id : menu.blocks().stream().sorted().toList()) {
                 var block = BuiltInRegistries.BLOCK.getOptional(Identifier.parse(id)).orElse(null);

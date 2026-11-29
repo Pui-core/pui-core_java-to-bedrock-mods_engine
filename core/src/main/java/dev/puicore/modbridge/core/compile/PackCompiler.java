@@ -28,6 +28,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,8 +64,8 @@ public final class PackCompiler {
     public static final String MAPPING_FILE = "mapping.json";
     /** 公開する成果物（キャッシュもこの 4 つが揃っているときだけ使う）。 */
     public static final List<String> OUTPUT_FILES = List.of(PACK_FILE, BEHAVIOR_PACK_FILE, ADDON_FILE, MAPPING_FILE);
-    /** 生成器の版。出力の形式を変えたら上げる（キャッシュの鍵に入る）。 */
-    static final String COMPILER_VERSION = "pack-compiler/13";
+    /** 生成器の版。出力の形式や検証条件を変えたら上げる（キャッシュの鍵に入る）。 */
+    static final String COMPILER_VERSION = "pack-compiler/14";
     static final long MAX_PACK_BYTES = 256L << 20;
     static final int MAX_TEXTURES = 16_384;
     /** パックが要求する Bedrock の最低版。1.21.80 以降の書式（ブロックの geometry と material_instances）に合わせる（ADR-0006）。 */
@@ -177,20 +179,30 @@ public final class PackCompiler {
 
         Map<String, String> identifiers = new TreeMap<>();
         Map<String, String> recipeIdentifiers = new TreeMap<>();
-        for (Definition d : ir.definitions()) {
-            var mapping = adapters.mapping(d.kind(), d.id());
-            if (mapping.isEmpty()) {
+        var declaredMappings = adapters.mappings();
+        Map<Kind, Set<String>> definitions = new EnumMap<>(Kind.class);
+        if (!declaredMappings.isEmpty()) {
+            for (Definition definition : ir.definitions()) {
+                if (definition.kind() != null) {
+                    definitions.computeIfAbsent(definition.kind(), ignored -> new HashSet<>()).add(definition.id());
+                }
+            }
+        }
+        for (var mapping : declaredMappings) {
+            String source = mapping.source();
+            if (!definitions.getOrDefault(mapping.kind(), Set.of()).contains(source)) {
+                diag(Severity.ERROR, "ADAPTER_RULES_INVALID", source, "変換元の " + mapping.kind() + " が入力の定義に無い");
                 continue;
             }
-            String destination = mapping.get();
+            String destination = mapping.destination();
             if (!BedrockIds.identifier(destination).equals(destination) || destination.startsWith("minecraft:")) {
-                diag(Severity.ERROR, "ADAPTER_RULES_INVALID", d.id(), "Bedrock のカスタム識別子を指定する: " + destination);
+                diag(Severity.ERROR, "ADAPTER_RULES_INVALID", source, "Bedrock のカスタム識別子を指定する: " + destination);
                 continue;
             }
-            Map<String, String> selected = d.kind() == Kind.RECIPE ? recipeIdentifiers : identifiers;
-            String previous = selected.putIfAbsent(d.id(), destination);
+            Map<String, String> selected = mapping.kind() == Kind.RECIPE ? recipeIdentifiers : identifiers;
+            String previous = selected.putIfAbsent(source, destination);
             if (previous != null && !previous.equals(destination)) {
-                diag(Severity.ERROR, "ADAPTER_RULES_INVALID", d.id(), "ブロックと同名のアイテムは同じ識別子にする");
+                diag(Severity.ERROR, "ADAPTER_RULES_INVALID", source, "ブロックと同名のアイテムは同じ識別子にする");
             }
         }
         // Bedrock 識別子の衝突（アイテムとブロックは同じ名前空間。同じ Java ID のアイテムとブロックはブロックアイテムなので可）

@@ -37,6 +37,7 @@ public interface Adapter {
     }
 
     interface Registrar {
+        /** Mode B の生成パックで、Java の定義に割り当てる Bedrock 識別子を指定する。 */
         void mapping(Kind kind, String source, String destination);
 
         void menu(Menu menu);

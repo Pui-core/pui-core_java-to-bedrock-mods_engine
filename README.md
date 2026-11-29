@@ -108,6 +108,8 @@ modbridge compile pmb-fabric-fixture.jar fabric-api.jar --out build/machine-pack
 
 [Compressed Blocks 1.0.3 用の例](fixtures/adapter-rules/compressed-blocks.json)は Mode B でも使えます。複数の MOD のルールを使う場合は、1ファイルの `adapters` 配列にまとめます。
 
+Bedrock 側の識別子を指定する `mappings` は `modes: ["B"]` のルールで使います。入力に `kind` と `source` が一致する定義が必要です。変換元が見つからない場合、CLI は該当 ID を診断に出して出力を保ちます。Mode A で有効なアダプターが識別子を変更しようとした場合は、起動時に設定エラーとして報告します。
+
 サバイバルのメンバーとオペレーターが加工台を操作できます。スクリプトは画面を開くときと選択を受け付けるときにこの権限を確認します。スニーク中は通常のブロック操作ができます。選択の有効期間は600サーバーティックで、処理結果はアクションバーに出ます。既定のスタックと結合できる材料を使います。必要な個数または出力先が足りなければ、所持品を変更しません。
 
 加工メニューを含むパックは Bedrock 1.21.100 以上と安定版の `@minecraft/server` 2.1.0、`@minecraft/server-ui` 2.0.0 を要求します。加工台には Bedrock 標準のプレイヤー権限が適用されます。他のアドオンが領域ごとに設ける操作制限との連携は未対応です。Minecraft for Windows 26.65 のローカルワールドで、両方の加工画面、材料の消費と結果の追加、ワールド再読込後の保存を確認済みです。公式 BDS での動作は実機確認待ちです。[Bedrock 1.21.100 の変更履歴](https://feedback.minecraft.net/hc/en-us/articles/38581287884557-Minecraft-1-21-100-Bedrock)

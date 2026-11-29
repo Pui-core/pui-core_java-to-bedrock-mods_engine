@@ -570,6 +570,26 @@ class PackCompilerTest {
     }
 
     @Test
+    void 変換元の識別子と種類が入力に無いルールは成果物を生成しない() throws IOException {
+        List<Path> inputs = List.of(jar("fixture.jar", fixture("pmb_fixture")));
+        Path ruleFile = Files.writeString(dir.resolve("invalid-mappings.json"), """
+                {"schema":"modbridge.adapter-rules","schemaVersion":1,"adapters":[{
+                  "id":"test:mappings","targetMod":"pmb_fixture","versions":["1.0.0"],"modes":["B"],
+                  "mappings":[{"kind":"ITEM","source":"pmb_fixture:missing","destination":"test:missing"},
+                              {"kind":"BLOCK","source":"pmb_fixture:test_ingot","destination":"test:block"}]
+                }]}
+                """);
+        var settings = new PackCompiler.Settings("Fixture", "fixture", AdapterRules.readDocument(ruleFile));
+        var result = PackCompiler.compile(Analyzer.analyzePaths(inputs), Analyzer.jarFiles(inputs), settings);
+        assertFalse(result.ok());
+        assertTrue(result.outputs().isEmpty());
+        var diagnostics = result.diagnostics().stream().filter(d -> d.code().equals("ADAPTER_RULES_INVALID")).toList();
+        assertEquals(List.of("pmb_fixture:missing", "pmb_fixture:test_ingot"), diagnostics.stream().map(d -> d.subject()).toList());
+        assertTrue(diagnostics.get(0).message().contains("ITEM"));
+        assertTrue(diagnostics.get(1).message().contains("BLOCK"));
+    }
+
+    @Test
     void 変換できないレシピは理由を付けて外し_バニラのIDは注記する() throws IOException {
         Map<String, byte[]> m = fixture("rec");
         m.put("data/rec/recipe/tagged.json", u("{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[\"#c:ingots\"],"

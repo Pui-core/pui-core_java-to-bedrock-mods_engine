@@ -5,6 +5,8 @@ import static dev.puicore.modbridge.platform.fabric.JourneyMapServerPlugin.api;
 import static net.minecraft.commands.Commands.literal;
 
 import java.time.Duration;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -13,7 +15,9 @@ import java.util.function.Consumer;
 import journeymap.api.v2.common.waypoint.Waypoint;
 import journeymap.api.v2.common.waypoint.WaypointFactory;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -44,6 +48,9 @@ final class JourneyMapBedrock {
                             var connection = connection(player);
                             return connection == null ? 0 : JourneyMapViews.showMap(player, connection);
                         }))));
+        if (FabricLoader.getInstance().isModLoaded("fabric-entity-events-v1")) {
+            DeathPoints.install();
+        }
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.getPlayer();
             if (api() != null && connection(player) != null && rules(player).enabled()) {
@@ -115,6 +122,32 @@ final class JourneyMapBedrock {
         form.validResultHandler(onResponse(player, connection, response ->
                 tell(player, addWaypoint(player, response.asInput(0)))));
         connection.sendForm(form.build());
+    }
+
+    /**
+     * JourneyMap は死亡地点をクライアント側で登録する。統合版にはその処理がないので、サーバーで登録する。
+     * Fabric のエンティティイベントが無い構成でも読み込めるよう、別のクラスに分ける。
+     */
+    private static final class DeathPoints {
+        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+        static void install() {
+            ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+                if (!(entity instanceof ServerPlayer player) || api() == null || connection(player) == null
+                        || !rules(player).deathPoints()) {
+                    return;
+                }
+                var owner = player.getUUID();
+                if (api().getWaypoints(owner).size() >= PERSONAL_LIMIT) {
+                    return;
+                }
+                Waypoint waypoint = WaypointFactory.createWaypoint(MOD_ID, player.blockPosition(),
+                        "Death " + LocalTime.now().format(TIME), player.level().dimension(), true);
+                waypoint.setColor(0xff0000);
+                api().addPlayerWaypoint(owner, waypoint);
+                tell(player, "死亡地点をウェイポイントに登録しました。");
+            });
+        }
     }
 
     static String addWaypoint(ServerPlayer player, String rawName) {

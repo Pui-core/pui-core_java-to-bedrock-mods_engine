@@ -59,6 +59,8 @@ final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
     // 1 マスあたりのブロック数。ミニマップは直径約 82 ブロック、全画面地図は開いたとき 76×60 ブロック。
     private static final int HUD_SCALE = 2;
+    private static final int HUD_SCALE_MIN = 1;
+    private static final int HUD_SCALE_MAX = 8;
     private static final int MAP_SCALE = 4;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int VIEW_UPDATE_TICKS = 5;
@@ -158,6 +160,26 @@ final class JourneyMapViews {
         tell(player, map.enabled ? "ミニマップを表示します。" : "ミニマップを非表示にしました。");
     }
 
+    /** ミニマップの縮尺を 1 段階変える。JourneyMap のミニマップ拡大・縮小キーにあたる。 */
+    static void zoom(ServerPlayer player, boolean closer) {
+        MiniMap map = minimaps.computeIfAbsent(player.getUUID(), ignored -> new MiniMap());
+        int next = closer ? map.scale / 2 : map.scale * 2;
+        if (next >= HUD_SCALE_MIN && next <= HUD_SCALE_MAX) {
+            map.scale = next;
+        }
+        tell(player, "ミニマップの縮尺: 1 マス = " + map.scale + " ブロック");
+    }
+
+    static int minimapScale(ServerPlayer player) {
+        MiniMap map = minimaps.get(player.getUUID());
+        return map == null ? HUD_SCALE : map.scale;
+    }
+
+    static boolean canZoom(ServerPlayer player, boolean closer) {
+        int scale = minimapScale(player);
+        return closer ? scale > HUD_SCALE_MIN : scale < HUD_SCALE_MAX;
+    }
+
     static boolean isShown(ServerPlayer player) {
         MiniMap map = minimaps.get(player.getUUID());
         return map == null || map.enabled;
@@ -229,7 +251,7 @@ final class JourneyMapViews {
                 map.hide();
                 continue;
             }
-            var frame = render(player, terrain, rules, centered(player, HUD_WIDTH, HUD_HEIGHT, HUD_SCALE));
+            var frame = render(player, terrain, rules, centered(player, HUD_WIDTH, HUD_HEIGHT, map.scale));
             int arrow = Math.floorMod(Math.round((player.getYRot() + 180f) / 22.5f), 16);
             map.show(player, JourneyMapPresentation.encodeHud(frame.colors(), frame.shades(), frame.markers(), arrow,
                     timeText(player), positionText(player, rules)));
@@ -416,6 +438,7 @@ final class JourneyMapViews {
 
     private static final class MiniMap {
         private boolean enabled = true;
+        private int scale = HUD_SCALE;
         // 地図の帯ごとに 1 本と、情報欄の 1 本。上の帯から順に作り、統合版のボスバーの並びをそろえる。
         private ServerBossEvent[] overlays;
         private final String[] texts = new String[HUD_BARS];

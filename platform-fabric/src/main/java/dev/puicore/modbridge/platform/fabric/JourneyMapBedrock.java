@@ -64,6 +64,17 @@ final class JourneyMapBedrock {
             if (rules.minimap()) {
                 form.button(JourneyMapViews.isShown(player) ? "ミニマップを隠す" : "ミニマップを表示");
                 actions.add(() -> JourneyMapViews.toggle(player));
+                if (JourneyMapViews.isShown(player)) {
+                    int scale = JourneyMapViews.minimapScale(player);
+                    if (JourneyMapViews.canZoom(player, true)) {
+                        form.button("ミニマップを拡大（1 マス " + scale / 2 + " ブロックへ）");
+                        actions.add(() -> zoomAndReopen(player, true));
+                    }
+                    if (JourneyMapViews.canZoom(player, false)) {
+                        form.button("ミニマップを縮小（1 マス " + scale * 2 + " ブロックへ）");
+                        actions.add(() -> zoomAndReopen(player, false));
+                    }
+                }
             }
         }
         if (JourneyMapViews.canOpenWeb(player, rules)) {
@@ -90,6 +101,12 @@ final class JourneyMapBedrock {
             }
         }));
         return connection.sendForm(form.build()) ? 1 : 0;
+    }
+
+    /** 続けて押せるよう、縮尺を変えたらメニューを開き直す。 */
+    private static void zoomAndReopen(ServerPlayer player, boolean closer) {
+        JourneyMapViews.zoom(player, closer);
+        open(player);
     }
 
     private static void askName(ServerPlayer player, GeyserConnection connection) {

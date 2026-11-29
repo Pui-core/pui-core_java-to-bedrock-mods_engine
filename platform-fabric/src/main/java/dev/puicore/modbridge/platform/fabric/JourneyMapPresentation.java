@@ -212,8 +212,10 @@ final class JourneyMapPresentation {
                     manifest.transferTo(zip);
                 }
                 zip.closeEntry();
-                writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_BAND_ROWS, HUD_TILE, BOSS_NAME_SHIFT);
-                writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, MAP_TILE, 0);
+                writeUi(zip, "ui/hud_screen.json", hudScreen(), "#bossName", HUD_WIDTH, HUD_BAND_ROWS, HUD_TILE,
+                        BOSS_NAME_SHIFT);
+                writeUi(zip, "ui/server_form.json", readTemplate("ui/server_form.json"), "#form_text", MAP_WIDTH,
+                        MAP_HEIGHT, MAP_TILE, 0);
                 writePng(zip, "textures/modbridge/journeymap_label.png", draw(canvas -> fill(canvas, 0x101828)));
                 writePng(zip, "textures/modbridge/journeymap_disc.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::disc));
                 writePng(zip, "textures/modbridge/journeymap_ring.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::ring));
@@ -288,12 +290,8 @@ final class JourneyMapPresentation {
     }
 
     /** マスごとに画像コントロールを 1 つ並べる。画像名は固定の名前と、文字列から切り出した 2 文字で決める。 */
-    private static void writeUi(ZipOutputStream zip, String file, String bindingName, int width, int height, int size,
-            int shift) throws IOException {
-        JsonObject ui;
-        try (var input = new InputStreamReader(openTemplate(file), StandardCharsets.UTF_8)) {
-            ui = JsonParser.parseReader(input).getAsJsonObject();
-        }
+    private static void writeUi(ZipOutputStream zip, String file, JsonObject ui, String bindingName, int width,
+            int height, int size, int shift) throws IOException {
         // 文字列の中の位置に、UI が読むときのずれを足す。
         int first = shift + HEADER_LENGTH;
         JsonObject canvas = ui.getAsJsonObject("modbridge_journeymap_canvas");
@@ -312,6 +310,212 @@ final class JourneyMapPresentation {
         addEntry(zip, file);
         zip.write(new Gson().toJson(ui).getBytes(StandardCharsets.UTF_8));
         zip.closeEntry();
+    }
+
+    private static JsonObject readTemplate(String file) throws IOException {
+        try (var input = new InputStreamReader(openTemplate(file), StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(input).getAsJsonObject();
+        }
+    }
+
+    // ---- ミニマップの HUD 定義 ----
+    // 統合版の UI では、式に変数を使う形や「または」を 3 項並べる形が正しく評価されなかった。
+    // 式はすべて各コントロールに直接書き、条件は 1 項ずつにする。
+
+    private static final int HUD_TOP = 12;            // 上の情報欄の分
+    // ボスバー 1 本分の行の高さ。統合版の並び順は作成順と限らず、行に高さがあると帯が並び順の分だけ下がる。
+    private static final double HUD_ROW = 0.002;
+    // グリッドは「高さ ÷ 行の高さ」本の行を先に作る。地図 14 本、情報欄 1 本と、本来のボスバーの余裕。
+    private static final int HUD_MAX_ROWS = 24;
+    private static final int FRAME_SIZE = 88;         // 枠の画像の表示サイズ
+    private static final int ARROW_SIZE = 8;
+
+    private static JsonObject hudScreen() {
+        int width = HUD_WIDTH * HUD_TILE;
+        int centerX = HUD_WIDTH / 2 * HUD_TILE + HUD_TILE / 2;
+        int centerY = HUD_TOP + HUD_HEIGHT / 2 * HUD_TILE + HUD_TILE / 2;
+        int timeEnd = BOSS_NAME_SHIFT + HEADER_LENGTH + TIME_SLOT_LENGTH;
+        String name = "#bossName";
+
+        var overlay = control("grid");
+        overlay.addProperty("grid_dimension_binding", "#boss_grid_dimension");
+        overlay.addProperty("grid_item_template", "hud.modbridge_journeymap_row");
+        overlay.addProperty("grid_fill_direction", "vertical");
+        overlay.addProperty("collection_name", "boss_bars");
+        overlay.addProperty("anchor_from", "top_right");
+        overlay.addProperty("anchor_to", "top_right");
+        overlay.add("size", numbers(width, HUD_ROW * HUD_MAX_ROWS));
+        overlay.add("offset", numbers(-24, 4));
+        overlay.addProperty("layer", 22);
+        var alive = new JsonObject();
+        alive.addProperty("binding_name", "(not #on_new_death_screen)");
+        alive.addProperty("binding_name_override", "#visible");
+        overlay.add("bindings", list(alive));
+
+        var row = control("panel");
+        row.add("size", numbers(width, HUD_ROW));
+        row.add("bindings", list(bossName(), view(has(FRAME_PREFIX), "#visible")));
+        // 情報欄の行だけが、枠・矢印・情報欄を描く。地図の帯の行はマスだけを描く。
+        var arrow = control("image");
+        arrow.addProperty("texture", "#texture");
+        arrow.add("size", numbers(ARROW_SIZE, ARROW_SIZE));
+        arrow.add("offset", numbers(centerX - ARROW_SIZE / 2, centerY - ARROW_SIZE / 2));
+        topLeft(arrow);
+        arrow.addProperty("layer", 7);
+        arrow.add("bindings", list(bossName(), view(has(INFO_HEADER), "#visible"),
+                view("('" + TEXTURES + "arrow_' + (" + prefix(name, timeEnd + 1) + " - " + prefix(name, timeEnd) + "))",
+                        "#texture")));
+        row.add("controls", list(
+                named("map_disc", frame("textures/modbridge/journeymap_disc", 1, centerX, centerY)),
+                named("map_band@hud.modbridge_journeymap_band", new JsonObject()),
+                named("map_ring", frame("textures/modbridge/journeymap_ring", 6, centerX, centerY)),
+                named("map_arrow", arrow),
+                // 時刻は数字で始まる。位置で切り出すと数値として扱われるので、印の文字列を取り除く形で読む。
+                named("time_slot", infoSlot(0, "(" + prefix(name, timeEnd) + " - '" + INFO_HEADER + "')")),
+                named("position_slot", infoSlot(HUD_TOP + FRAME_SIZE, "(" + name + " - " + prefix(name, timeEnd + 1) + ")"))));
+
+        var band = control("stack_panel");
+        band.addProperty("orientation", "vertical");
+        topLeft(band);
+        band.add("size", numbers(width, HUD_HEIGHT * HUD_TILE));
+        band.add("offset", numbers(0, HUD_TOP));
+        band.addProperty("layer", 2);
+        band.add("bindings", list(bossName(), view(lacks(INFO_HEADER), "#visible")));
+        var parts = new JsonArray();
+        for (int bit = 0; bit < BAND_BITS.length(); bit++) {
+            // 帯の番号の 2 進数の桁。立っていればその桁の分だけ下げる。
+            var spacer = control("panel");
+            spacer.add("size", numbers(width, HUD_BAND_ROWS * HUD_TILE * (1 << bit)));
+            spacer.add("bindings", list(bossName(), view(has(String.valueOf(BAND_BITS.charAt(bit))), "#visible")));
+            parts.add(named("band_bit_" + bit, spacer));
+        }
+        parts.add(named("map_tiles@hud.modbridge_journeymap_canvas", new JsonObject()));
+        band.add("controls", parts);
+
+        var canvas = control("panel");
+        topLeft(canvas);
+
+        var hidden = new JsonObject();
+        var barVisible = new JsonObject();
+        barVisible.addProperty("binding_name", "#bar_visible");
+        barVisible.addProperty("binding_type", "collection");
+        barVisible.addProperty("binding_collection_name", "boss_bars");
+        hidden.add("bindings", list(barVisible, bossName(), view("(#bar_visible and " + lacks(FRAME_PREFIX) + ")", "#visible")));
+
+        var insert = new JsonObject();
+        insert.addProperty("array_name", "controls");
+        insert.addProperty("operation", "insert_back");
+        insert.add("value", list(named("journeymap_overlay@hud.modbridge_journeymap_overlay", new JsonObject())));
+        var root = new JsonObject();
+        root.add("modifications", list(insert));
+
+        var ui = new JsonObject();
+        ui.addProperty("namespace", "hud");
+        ui.add("root_panel", root);
+        ui.add("boss_health_panel", hidden);
+        ui.add("modbridge_journeymap_overlay", overlay);
+        ui.add("modbridge_journeymap_row", row);
+        ui.add("modbridge_journeymap_band", band);
+        ui.add("modbridge_journeymap_canvas", canvas);
+        return ui;
+    }
+
+    /** 円の中心に画像の中心を合わせた枠。 */
+    private static JsonObject frame(String texture, int layer, int centerX, int centerY) {
+        var frame = control("image");
+        frame.addProperty("texture", texture);
+        frame.addProperty("keep_ratio", false);
+        frame.add("size", numbers(FRAME_SIZE, FRAME_SIZE));
+        frame.add("offset", numbers(centerX - FRAME_SIZE / 2, centerY - FRAME_SIZE / 2));
+        topLeft(frame);
+        frame.addProperty("layer", layer);
+        frame.add("bindings", list(bossName(), view(has(INFO_HEADER), "#visible")));
+        return frame;
+    }
+
+    /** 文字の大きさに合わせて伸びる、半透明の下地つきの情報欄。 */
+    private static JsonObject infoSlot(int y, String textSource) {
+        var label = control("label");
+        label.addProperty("text", "#info_text");
+        label.addProperty("text_alignment", "center");
+        label.addProperty("font_scale_factor", 0.8);
+        label.add("color", numbers(1, 1, 1));
+        label.addProperty("shadow", true);
+        label.addProperty("layer", 1);
+        label.add("bindings", list(bossName(), view(textSource, "#info_text")));
+        var slot = control("image");
+        slot.addProperty("texture", "textures/modbridge/journeymap_label");
+        slot.addProperty("keep_ratio", false);
+        slot.addProperty("alpha", 0.7);
+        var size = new JsonArray();
+        size.add("100%c + 6px");
+        size.add("100%c + 2px");
+        slot.add("size", size);
+        slot.addProperty("anchor_from", "top_middle");
+        slot.addProperty("anchor_to", "top_middle");
+        slot.add("offset", numbers(0, y));
+        slot.addProperty("layer", 8);
+        slot.add("bindings", list(bossName(), view(has(INFO_HEADER), "#visible")));
+        slot.add("controls", list(named("text", label)));
+        return slot;
+    }
+
+    private static JsonObject control(String type) {
+        var control = new JsonObject();
+        control.addProperty("type", type);
+        return control;
+    }
+
+    private static void topLeft(JsonObject control) {
+        control.addProperty("anchor_from", "top_left");
+        control.addProperty("anchor_to", "top_left");
+    }
+
+    private static JsonObject named(String name, JsonObject body) {
+        var entry = new JsonObject();
+        entry.add(name, body);
+        return entry;
+    }
+
+    private static JsonArray list(JsonObject... items) {
+        var array = new JsonArray();
+        for (JsonObject item : items) {
+            array.add(item);
+        }
+        return array;
+    }
+
+    private static JsonArray numbers(Number... values) {
+        var array = new JsonArray();
+        for (Number value : values) {
+            array.add(value);
+        }
+        return array;
+    }
+
+    private static JsonObject bossName() {
+        var binding = new JsonObject();
+        binding.addProperty("binding_name", "#bossName");
+        binding.addProperty("binding_type", "collection");
+        binding.addProperty("binding_collection_name", "boss_bars");
+        return binding;
+    }
+
+    private static JsonObject view(String source, String target) {
+        var binding = new JsonObject();
+        binding.addProperty("binding_type", "view");
+        binding.addProperty("source_property_name", source);
+        binding.addProperty("target_property_name", target);
+        return binding;
+    }
+
+    /** ボスバー名が指定の文字列を含む。 */
+    private static String has(String text) {
+        return "(not " + lacks(text) + ")";
+    }
+
+    private static String lacks(String text) {
+        return "((#bossName - '" + text + "') = #bossName)";
     }
 
     private static JsonObject image(String name, String source, int tokenOffset, int x, int y, int size) {

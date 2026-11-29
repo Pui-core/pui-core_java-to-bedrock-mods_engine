@@ -18,7 +18,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 
 /** Bedrock プレイヤーごとの踏査データ。ディメンションのワールド保存に含める。 */
 final class JourneyMapTerrain extends SavedData {
-    static final int BLOCKS_PER_PIXEL = 4;
+    static final int BLOCKS_PER_PIXEL = 1;
     private static final int CELLS_PER_CHUNK = 16 / BLOCKS_PER_PIXEL;
     private static final int TILE_SIZE = CELLS_PER_CHUNK * CELLS_PER_CHUNK;
     /** 陰影。1 マスの下位 6 ビットが地図色、上位 2 ビットが北隣との高低差。 */

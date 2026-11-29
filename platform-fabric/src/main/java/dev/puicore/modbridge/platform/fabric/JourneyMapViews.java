@@ -4,7 +4,6 @@ import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.onResponse
 import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.tell;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.ANIMAL;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HOSTILE;
-import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_BANDS;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_BARS;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_HEIGHT;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_WIDTH;
@@ -58,6 +57,9 @@ import org.geysermc.geyser.api.pack.option.ResourcePackOption;
 /** ミニマップと全画面のビューポート。地形と JourneyMap の地点をプレイヤー別に描く。 */
 final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
+    // 1 マスあたりのブロック数。ミニマップは直径約 82 ブロック、全画面地図は開いたとき 76×60 ブロック。
+    private static final int HUD_SCALE = 2;
+    private static final int MAP_SCALE = 4;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int VIEW_UPDATE_TICKS = 5;
     private static final int TERRAIN_UPDATE_TICKS = 20;
@@ -220,18 +222,17 @@ final class JourneyMapViews {
                 map.scannedLevel = player.level();
             }
             if (drawWeb) {
-                var viewport = centered(player, MAP_WIDTH, MAP_WIDTH);
+                var viewport = centered(player, MAP_WIDTH, MAP_WIDTH, MAP_SCALE);
                 web.publish(id, render(player, terrain, rules, viewport));
             }
             if (!scanNative || !rules.minimap() || !map.enabled) {
                 map.hide();
                 continue;
             }
-            var frame = render(player, terrain, rules, centered(player, HUD_WIDTH, HUD_HEIGHT));
-            String[] bars = Arrays.copyOf(JourneyMapPresentation.encodeHud(frame.colors(), frame.markers()), HUD_BARS);
-            bars[HUD_BANDS] = JourneyMapPresentation.encodeInfo(timeText(player), positionText(player, rules));
-            map.show(player, bars);
-            map.probe(player);
+            var frame = render(player, terrain, rules, centered(player, HUD_WIDTH, HUD_HEIGHT, HUD_SCALE));
+            int arrow = Math.floorMod(Math.round((player.getYRot() + 180f) / 22.5f), 16);
+            map.show(player, JourneyMapPresentation.encodeHud(frame.colors(), frame.shades(), frame.markers(), arrow,
+                    timeText(player), positionText(player, rules)));
         }
     }
 
@@ -266,7 +267,7 @@ final class JourneyMapViews {
     }
 
     static int showMap(ServerPlayer player, GeyserConnection connection) {
-        return showMap(player, connection, centered(player, MAP_WIDTH, MAP_HEIGHT));
+        return showMap(player, connection, centered(player, MAP_WIDTH, MAP_HEIGHT, MAP_SCALE));
     }
 
     private static int showMap(ServerPlayer player, GeyserConnection connection, Viewport viewport) {
@@ -278,7 +279,7 @@ final class JourneyMapViews {
         JourneyMapTerrain terrain = JourneyMapTerrain.forPlayer(player);
         terrain.explore(player);
         var frame = render(player, terrain, rules, viewport);
-        String tiles = JourneyMapPresentation.encodeMap(frame.colors(), frame.markers());
+        String tiles = JourneyMapPresentation.encodeMap(frame.colors(), frame.shades(), frame.markers());
         var instructions = new StringBuilder(tiles).append("北が上  •  1 マス = ").append(viewport.scale()).append(" ブロック");
         if (rules.coordinates()) instructions.append("   X ").append(viewport.x()).append("  Z ").append(viewport.z());
         var form = SimpleForm.builder().title(JourneyMapPresentation.MAP_TITLE).content(instructions.toString());
@@ -309,8 +310,8 @@ final class JourneyMapViews {
         actions.add(action);
     }
 
-    private static Viewport centered(ServerPlayer player, int width, int height) {
-        return new Viewport(player.getBlockX(), player.getBlockZ(), BLOCKS_PER_PIXEL, width, height);
+    private static Viewport centered(ServerPlayer player, int width, int height, int scale) {
+        return new Viewport(player.getBlockX(), player.getBlockZ(), scale, width, height);
     }
 
     private static Frame render(ServerPlayer player, JourneyMapTerrain terrain, JourneyMapRules rules, Viewport viewport) {
@@ -446,31 +447,7 @@ final class JourneyMapViews {
             System.arraycopy(next, 0, texts, 0, HUD_BARS);
         }
 
-        // 統合版が同時に表示できるボスバーの本数を実機で測るための、検証用の追加分。
-        // -Dmodbridge.journeymap.probe=N のときだけ N 本を足し、番号を地図の下に並べて表示する。
-        private static final int PROBES = Integer.getInteger("modbridge.journeymap.probe", 0);
-        private ServerBossEvent[] probes;
-
-        void probe(ServerPlayer player) {
-            if (PROBES <= 0 || probes != null) return;
-            probes = new ServerBossEvent[PROBES];
-            for (int index = 0; index < PROBES; index++) {
-                // 1 本目は 2 文字での画像選択の検証用。残りは番号を表示する。
-                String name = index == 0 ? JourneyMapPresentation.FRAME_PREFIX + "u_ab7k42"
-                        : JourneyMapPresentation.FRAME_PREFIX + "t_" + " ".repeat(index * 5) + (HUD_BARS + index + 1);
-                probes[index] = new ServerBossEvent(UUID.randomUUID(), Component.literal(name),
-                        BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS);
-                probes[index].addPlayer(player);
-            }
-        }
-
         void hide() {
-            if (probes != null) {
-                for (ServerBossEvent probe : probes) {
-                    probe.removeAllPlayers();
-                }
-                probes = null;
-            }
             if (overlays != null) {
                 for (ServerBossEvent overlay : overlays) {
                     overlay.removePlayer(owner);

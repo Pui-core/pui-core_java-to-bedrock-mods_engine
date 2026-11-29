@@ -27,7 +27,7 @@
       },
       {
         "binding_type": "view",
-        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM5') = #bossName))",
+        "source_property_name": "(#bar_visible and ((#bossName - 'JM5_') = #bossName))",
         "target_property_name": "#visible"
       }
     ]
@@ -41,7 +41,7 @@
     "anchor_from": "top_right",
     "anchor_to": "top_right",
     "size": [
-      84,
+      82,
       12
     ],
     "offset": [
@@ -59,7 +59,7 @@
   "modbridge_journeymap_row": {
     "type": "panel",
     "size": [
-      84,
+      82,
       0.05
     ],
     "bindings": [
@@ -70,7 +70,7 @@
       },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#bossName - 'PMBJM5') = #bossName))",
+        "source_property_name": "(not ((#bossName - 'JM5_') = #bossName))",
         "target_property_name": "#visible"
       }
     ],
@@ -81,12 +81,12 @@
           "texture": "textures/modbridge/journeymap_disc",
           "keep_ratio": false,
           "size": [
-            84,
-            84
+            88,
+            88
           ],
           "offset": [
-            0,
-            12
+            -3,
+            11
           ],
           "anchor_from": "top_left",
           "anchor_to": "top_left",
@@ -99,7 +99,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5a_') = #bossName))",
+              "source_property_name": "(not ((#bossName - 'JM5_inf_') = #bossName))",
               "target_property_name": "#visible"
             }
           ]
@@ -114,12 +114,12 @@
           "texture": "textures/modbridge/journeymap_ring",
           "keep_ratio": false,
           "size": [
-            84,
-            84
+            88,
+            88
           ],
           "offset": [
-            0,
-            12
+            -3,
+            11
           ],
           "anchor_from": "top_left",
           "anchor_to": "top_left",
@@ -132,8 +132,42 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5a_') = #bossName))",
+              "source_property_name": "(not ((#bossName - 'JM5_inf_') = #bossName))",
               "target_property_name": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "map_arrow": {
+          "type": "image",
+          "texture": "#texture",
+          "size": [
+            8,
+            8
+          ],
+          "offset": [
+            37,
+            51
+          ],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 7,
+          "bindings": [
+            {
+              "binding_name": "#bossName",
+              "binding_type": "collection",
+              "binding_collection_name": "boss_bars"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not ((#bossName - 'JM5_inf_') = #bossName))",
+              "target_property_name": "#visible"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "('textures/modbridge/journeymap/arrow_' + (('%.12s' * #bossName) - ('%.11s' * #bossName)))",
+              "target_property_name": "#texture"
             }
           ]
         }
@@ -163,7 +197,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5e_') = #bossName))",
+              "source_property_name": "(not ((#bossName - 'JM5_inf_') = #bossName))",
               "target_property_name": "#visible"
             }
           ],
@@ -189,7 +223,7 @@
                   },
                   {
                     "binding_type": "view",
-                    "source_property_name": "(('%.27s' * #bossName) - 'PMBJM5e_')",
+                    "source_property_name": "(('%.28s' * #bossName) - ('%.12s' * #bossName))",
                     "target_property_name": "#info_text"
                   }
                 ]
@@ -212,7 +246,7 @@
           "anchor_to": "top_middle",
           "offset": [
             0,
-            98
+            100
           ],
           "layer": 8,
           "bindings": [
@@ -223,7 +257,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5e_') = #bossName))",
+              "source_property_name": "(not ((#bossName - 'JM5_inf_') = #bossName))",
               "target_property_name": "#visible"
             }
           ],
@@ -249,188 +283,11 @@
                   },
                   {
                     "binding_type": "view",
-                    "source_property_name": "(#bossName - ('%.27s' * #bossName))",
+                    "source_property_name": "(#bossName - ('%.28s' * #bossName))",
                     "target_property_name": "#info_text"
                   }
                 ]
               }
-            }
-          ]
-        }
-      },
-      {
-        "probe": {
-          "type": "label",
-          "text": "#probe_text",
-          "font_scale_factor": 0.7,
-          "color": [
-            1,
-            1,
-            0.4
-          ],
-          "shadow": true,
-          "anchor_from": "top_left",
-          "anchor_to": "top_left",
-          "offset": [
-            -40,
-            126
-          ],
-          "size": [
-            200,
-            10
-          ],
-          "layer": 9,
-          "bindings": [
-            {
-              "binding_name": "#bossName",
-              "binding_type": "collection",
-              "binding_collection_name": "boss_bars"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5t_') = #bossName))",
-              "target_property_name": "#visible"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "(#bossName - 'PMBJM5t_')",
-              "target_property_name": "#probe_text"
-            }
-          ]
-        }
-      },
-      {
-        "test_two_letters": {
-          "type": "image",
-          "texture": "#texture",
-          "size": [
-            8,
-            8
-          ],
-          "anchor_from": "top_left",
-          "anchor_to": "top_left",
-          "offset": [
-            -40,
-            140
-          ],
-          "layer": 9,
-          "bindings": [
-            {
-              "binding_name": "#bossName",
-              "binding_type": "collection",
-              "binding_collection_name": "boss_bars"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5u_') = #bossName))",
-              "target_property_name": "#visible"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "('textures/modbridge/journeymap/test_' + (('%.13s' * #bossName) - ('%.11s' * #bossName)))",
-              "target_property_name": "#texture"
-            }
-          ]
-        }
-      },
-      {
-        "test_letter_digit": {
-          "type": "image",
-          "texture": "#texture",
-          "size": [
-            8,
-            8
-          ],
-          "anchor_from": "top_left",
-          "anchor_to": "top_left",
-          "offset": [
-            -28,
-            140
-          ],
-          "layer": 9,
-          "bindings": [
-            {
-              "binding_name": "#bossName",
-              "binding_type": "collection",
-              "binding_collection_name": "boss_bars"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5u_') = #bossName))",
-              "target_property_name": "#visible"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "('textures/modbridge/journeymap/test_' + (('%.14s' * #bossName) - ('%.12s' * #bossName)))",
-              "target_property_name": "#texture"
-            }
-          ]
-        }
-      },
-      {
-        "test_two_digits": {
-          "type": "image",
-          "texture": "#texture",
-          "size": [
-            8,
-            8
-          ],
-          "anchor_from": "top_left",
-          "anchor_to": "top_left",
-          "offset": [
-            -16,
-            140
-          ],
-          "layer": 9,
-          "bindings": [
-            {
-              "binding_name": "#bossName",
-              "binding_type": "collection",
-              "binding_collection_name": "boss_bars"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5u_') = #bossName))",
-              "target_property_name": "#visible"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "('textures/modbridge/journeymap/test_' + (('%.17s' * #bossName) - ('%.15s' * #bossName)))",
-              "target_property_name": "#texture"
-            }
-          ]
-        }
-      },
-      {
-        "test_joined": {
-          "type": "image",
-          "texture": "#texture",
-          "size": [
-            8,
-            8
-          ],
-          "anchor_from": "top_left",
-          "anchor_to": "top_left",
-          "offset": [
-            -4,
-            140
-          ],
-          "layer": 9,
-          "bindings": [
-            {
-              "binding_name": "#bossName",
-              "binding_type": "collection",
-              "binding_collection_name": "boss_bars"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5u_') = #bossName))",
-              "target_property_name": "#visible"
-            },
-            {
-              "binding_type": "view",
-              "source_property_name": "('textures/modbridge/journeymap/test_' + (('%.12s' * #bossName) - ('%.11s' * #bossName)) + (('%.13s' * #bossName) - ('%.12s' * #bossName)))",
-              "target_property_name": "#texture"
             }
           ]
         }
@@ -443,8 +300,8 @@
     "anchor_from": "top_left",
     "anchor_to": "top_left",
     "size": [
-      84,
-      80
+      82,
+      84
     ],
     "offset": [
       0,
@@ -459,17 +316,17 @@
       },
       {
         "binding_type": "view",
-        "source_property_name": "(((#bossName - 'PMBJM5e_') = #bossName) and ((#bossName - 'PMBJM5t_') = #bossName) and ((#bossName - 'PMBJM5u_') = #bossName))",
+        "source_property_name": "((#bossName - 'JM5_inf_') = #bossName)",
         "target_property_name": "#visible"
       }
     ],
     "controls": [
       {
-        "above_second_band": {
+        "band_bit_0": {
           "type": "panel",
           "size": [
-            84,
-            20
+            82,
+            6
           ],
           "bindings": [
             {
@@ -479,18 +336,18 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "((not ((#bossName - 'PMBJM5b_') = #bossName)) or (not ((#bossName - 'PMBJM5c_') = #bossName)) or (not ((#bossName - 'PMBJM5d_') = #bossName)))",
+              "source_property_name": "(not ((#bossName - 'A') = #bossName))",
               "target_property_name": "#visible"
             }
           ]
         }
       },
       {
-        "above_third_band": {
+        "band_bit_1": {
           "type": "panel",
           "size": [
-            84,
-            20
+            82,
+            12
           ],
           "bindings": [
             {
@@ -500,18 +357,18 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "((not ((#bossName - 'PMBJM5c_') = #bossName)) or (not ((#bossName - 'PMBJM5d_') = #bossName)))",
+              "source_property_name": "(not ((#bossName - 'C') = #bossName))",
               "target_property_name": "#visible"
             }
           ]
         }
       },
       {
-        "above_fourth_band": {
+        "band_bit_2": {
           "type": "panel",
           "size": [
-            84,
-            20
+            82,
+            24
           ],
           "bindings": [
             {
@@ -521,7 +378,28 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "((not ((#bossName - 'PMBJM5d_') = #bossName)))",
+              "source_property_name": "(not ((#bossName - 'E') = #bossName))",
+              "target_property_name": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "band_bit_3": {
+          "type": "panel",
+          "size": [
+            82,
+            48
+          ],
+          "bindings": [
+            {
+              "binding_name": "#bossName",
+              "binding_type": "collection",
+              "binding_collection_name": "boss_bars"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not ((#bossName - 'G') = #bossName))",
               "target_property_name": "#visible"
             }
           ]

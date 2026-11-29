@@ -1,0 +1,104 @@
+{
+  "namespace": "server_form",
+  "main_screen_content": {
+    "size": ["100%", "100%"],
+    "controls": [
+      {
+        "server_form_factory": {
+          "type": "factory",
+          "control_ids": {
+            "long_form": "@server_form.modbridge_long_form_dispatch",
+            "custom_form": "@server_form.custom_form"
+          }
+        }
+      }
+    ]
+  },
+  "modbridge_long_form_dispatch": {
+    "type": "panel",
+    "size": ["100%", "100%"],
+    "controls": [
+      {
+        "ordinary_form@server_form.long_form": {
+          "bindings": [
+            { "binding_name": "#title_text", "binding_type": "global" },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not (#title_text = 'JourneyMap 地図'))",
+              "target_property_name": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "journeymap_form@server_form.long_form": {
+          "size": ["94%", "92%"],
+          "$child_control": "server_form.modbridge_map_content",
+          "bindings": [
+            { "binding_name": "#title_text", "binding_type": "global" },
+            {
+              "binding_type": "view",
+              "source_property_name": "(#title_text = 'JourneyMap 地図')",
+              "target_property_name": "#visible"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "modbridge_map_content": {
+    "type": "panel",
+    "size": ["100%", "100%"],
+    "controls": [
+      {
+        "terrain": {
+          "type": "panel",
+          "size": ["63%", "100%"],
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "controls": [
+            { "map_tiles@server_form.modbridge_journeymap_canvas": {} },
+            { "caption@server_form.modbridge_journeymap_caption": {} }
+          ]
+        }
+      },
+      {
+        "map_actions@common.scrolling_panel": {
+          "anchor_from": "top_right",
+          "anchor_to": "top_right",
+          "size": ["35%", "100% - 8px"],
+          "offset": [-3, 2],
+          "$show_background": false,
+          "$scrolling_content": "server_form.long_form_dynamic_buttons_panel",
+          "$scrolling_pane_size": ["100% - 6px", "100%"],
+          "$scroll_size": [5, "100%"]
+        }
+      }
+    ]
+  },
+  "modbridge_journeymap_canvas": {
+    "type": "panel",
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "offset": [0, 2]
+  },
+  "modbridge_journeymap_caption": {
+    "type": "label",
+    "anchor_from": "top_middle",
+    "anchor_to": "top_middle",
+    "offset": [0, 124],
+    "size": ["100%", 10],
+    "text": "#map_caption",
+    "text_alignment": "center",
+    "font_scale_factor": 0.8,
+    "color": "$main_header_text_color",
+    "bindings": [
+      { "binding_name": "#form_text", "binding_type": "global" },
+      {
+        "binding_type": "view",
+        "source_property_name": "#form_text",
+        "target_property_name": "#map_caption"
+      }
+    ]
+  }
+}

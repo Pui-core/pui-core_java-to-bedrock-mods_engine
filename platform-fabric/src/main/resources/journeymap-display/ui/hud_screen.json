@@ -60,7 +60,7 @@
     "type": "panel",
     "size": [
       84,
-      1
+      0.05
     ],
     "bindings": [
       {
@@ -152,7 +152,7 @@
           "anchor_to": "top_middle",
           "offset": [
             0,
-            -4
+            0
           ],
           "layer": 8,
           "bindings": [
@@ -212,7 +212,7 @@
           "anchor_to": "top_middle",
           "offset": [
             0,
-            94
+            98
           ],
           "layer": 8,
           "bindings": [
@@ -469,7 +469,7 @@
           "type": "panel",
           "size": [
             84,
-            19
+            20
           ],
           "bindings": [
             {
@@ -490,7 +490,7 @@
           "type": "panel",
           "size": [
             84,
-            19
+            20
           ],
           "bindings": [
             {
@@ -511,7 +511,7 @@
           "type": "panel",
           "size": [
             84,
-            19
+            20
           ],
           "bindings": [
             {

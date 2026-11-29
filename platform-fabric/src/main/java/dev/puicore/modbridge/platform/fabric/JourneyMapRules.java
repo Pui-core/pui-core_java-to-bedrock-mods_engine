@@ -59,26 +59,52 @@ record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boo
     }
 
     /**
-     * ウェイポイントへのテレポートを許すか。JourneyMap のサーバー設定（全体）に従い、読めないときは許さない。
+     * ウェイポイントへのテレポートを許すか。JourneyMap のサーバー設定に従い、読めないときは許さない。
+     * 移動元と移動先の両方のディメンションの設定が許すときだけ許す。
      *
      * @param op 操作するプレイヤーが OP か
-     * @param crossDimension 別のディメンションへの移動か
      */
-    static boolean teleportAllowed(boolean op, boolean crossDimension) {
+    static boolean teleportAllowed(boolean op, Identifier from, Identifier to) {
         Path directory = FabricLoader.getInstance().getGameDir().resolve("journeymap/server/6.0");
         try {
             JsonObject global = read(directory.resolve(PREFIX + "global" + SUFFIX));
-            if (!flag(global, "journeymapEnabled", true) || !flag(global, "allowWaypoints", true)
-                    || !flag(global, "teleportEnabled", false)) {
+            if (!flag(global, "journeymapEnabled", true) || !flag(global, "allowWaypoints", true)) {
                 return false;
             }
-            String mode = value(global, "teleport", "NONE");
-            boolean permitted = "ALL".equals(mode) || ("OPS".equals(mode) && op);
-            return permitted && (!crossDimension || flag(global, "crossDimTeleport", false));
+            boolean crossDimension = !from.equals(to);
+            return teleportAllowed(directory, global, from, op, crossDimension)
+                    && (!crossDimension || teleportAllowed(directory, global, to, op, true));
         } catch (IOException | JsonParseException | IllegalStateException failure) {
             ModBridgeFabric.LOG.warn("[modbridge] JourneyMap teleport settings unavailable", failure);
             return false;
         }
+    }
+
+    private static boolean teleportAllowed(Path directory, JsonObject global, Identifier dimension, boolean op,
+            boolean crossDimension) throws IOException {
+        JsonObject effective = effective(directory, global, dimension);
+        if (effective == null || !flag(effective, "teleportEnabled", flag(global, "teleportEnabled", false))) {
+            return false;
+        }
+        String mode = value(effective, "teleport", value(global, "teleport", "NONE"));
+        boolean permitted = "ALL".equals(mode) || ("OPS".equals(mode) && op);
+        return permitted && (!crossDimension
+                || flag(effective, "crossDimTeleport", flag(global, "crossDimTeleport", false)));
+    }
+
+    /**
+     * ディメンションに効く設定。ディメンション別、既定、全体の順で、有効になっているものを使う。
+     * 設定ファイル名にできないディメンションは null。
+     */
+    private static JsonObject effective(Path directory, JsonObject global, Identifier dimension) throws IOException {
+        if (dimension.getPath().contains("/")) return null;
+        String dimensionFile = dimension.getNamespace() + "~" + dimension.getPath();
+        Path override = directory.resolve(PREFIX + dimensionFile + SUFFIX).normalize();
+        if (!override.startsWith(directory.normalize())) return null;
+        JsonObject dimensionConfig = readIfPresent(override);
+        JsonObject defaults = readIfPresent(directory.resolve(PREFIX + "default" + SUFFIX));
+        return flag(dimensionConfig, "enabled", false) ? dimensionConfig
+                : flag(defaults, "enabled", false) ? defaults : global;
     }
 
     private static boolean radarFlag(JsonObject effective, JsonObject global, String key) {

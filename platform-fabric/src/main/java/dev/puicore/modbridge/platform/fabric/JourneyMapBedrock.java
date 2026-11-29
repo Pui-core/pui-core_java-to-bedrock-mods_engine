@@ -222,8 +222,14 @@ final class JourneyMapBedrock {
     private static boolean canTeleport(ServerPlayer player, Waypoint point) {
         ServerLevel target = levelOf(player, point);
         if (target == null) return false;
+        // 範囲の外の座標を持つ地点へは飛ばさない。JourneyMap のクライアントや API は範囲を制限しない。
+        if (Math.abs((long) point.getX()) > COORDINATE_LIMIT || Math.abs((long) point.getZ()) > COORDINATE_LIMIT
+                || point.getY() < target.getMinY() || point.getY() > target.getMaxY() + 1) {
+            return false;
+        }
         boolean op = player.level().getServer().getPlayerList().isOp(player.nameAndId());
-        return JourneyMapRules.teleportAllowed(op, target != player.level());
+        return JourneyMapRules.teleportAllowed(op, player.level().dimension().identifier(),
+                target.dimension().identifier());
     }
 
     private static ServerLevel levelOf(ServerPlayer player, Waypoint point) {

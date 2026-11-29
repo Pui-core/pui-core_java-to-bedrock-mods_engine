@@ -80,6 +80,7 @@
           "type": "image",
           "texture": "textures/modbridge/journeymap_background",
           "alpha": 0.88,
+          "keep_ratio": false,
           "size": [
             100,
             88

@@ -58,6 +58,29 @@ record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boo
         }
     }
 
+    /**
+     * ウェイポイントへのテレポートを許すか。JourneyMap のサーバー設定（全体）に従い、読めないときは許さない。
+     *
+     * @param op 操作するプレイヤーが OP か
+     * @param crossDimension 別のディメンションへの移動か
+     */
+    static boolean teleportAllowed(boolean op, boolean crossDimension) {
+        Path directory = FabricLoader.getInstance().getGameDir().resolve("journeymap/server/6.0");
+        try {
+            JsonObject global = read(directory.resolve(PREFIX + "global" + SUFFIX));
+            if (!flag(global, "journeymapEnabled", true) || !flag(global, "allowWaypoints", true)
+                    || !flag(global, "teleportEnabled", false)) {
+                return false;
+            }
+            String mode = value(global, "teleport", "NONE");
+            boolean permitted = "ALL".equals(mode) || ("OPS".equals(mode) && op);
+            return permitted && (!crossDimension || flag(global, "crossDimTeleport", false));
+        } catch (IOException | JsonParseException | IllegalStateException failure) {
+            ModBridgeFabric.LOG.warn("[modbridge] JourneyMap teleport settings unavailable", failure);
+            return false;
+        }
+    }
+
     private static boolean radarFlag(JsonObject effective, JsonObject global, String key) {
         return flag(effective, key, flag(global, key, true));
     }

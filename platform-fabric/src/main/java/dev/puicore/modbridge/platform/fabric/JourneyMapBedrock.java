@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import journeymap.api.v2.common.waypoint.Waypoint;
@@ -16,6 +17,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.geysermc.cumulus.form.CustomForm;
 import org.geysermc.cumulus.form.SimpleForm;
@@ -189,25 +191,60 @@ final class JourneyMapBedrock {
                 .content(showCoordinates ? dimension + "\nX " + point.getX() + "  Y " + point.getY() + "  Z " + point.getZ()
                         : "座標は非表示です。")
                 .button("戻る");
-        if (!shared) form.button("編集").button("このウェイポイントを削除");
+        var actions = new ArrayList<Runnable>();
+        actions.add(() -> showWaypoints(player, connection, shared, page));
+        if (canTeleport(player, point)) {
+            form.button("ここへテレポート");
+            actions.add(() -> teleport(player, shared, guid));
+        }
+        if (!shared) {
+            form.button("編集").button("このウェイポイントを削除");
+            actions.add(() -> {
+                if (allowed(player, false)) editWaypoint(player, connection, guid, page);
+            });
+            actions.add(() -> {
+                if (allowed(player, false)) {
+                    api().deletePlayerWaypoint(player.getUUID(), guid);
+                    showWaypoints(player, connection, false, page);
+                }
+            });
+        }
         form.validResultHandler(onResponse(player, connection, response -> {
-            switch (response.clickedButtonId()) {
-                case 0 -> showWaypoints(player, connection, shared, page);
-                case 1 -> {
-                    if (!shared && allowed(player, false)) {
-                        editWaypoint(player, connection, guid, page);
-                    }
-                }
-                case 2 -> {
-                    if (!shared && allowed(player, false)) {
-                        api().deletePlayerWaypoint(player.getUUID(), guid);
-                        showWaypoints(player, connection, false, page);
-                    }
-                }
-                default -> { }
+            int selected = response.clickedButtonId();
+            if (selected >= 0 && selected < actions.size()) {
+                actions.get(selected).run();
             }
         }));
         connection.sendForm(form.build());
+    }
+
+    /** JourneyMap のテレポートの設定（有効・対象・ディメンション間）が許すときだけ出す。 */
+    private static boolean canTeleport(ServerPlayer player, Waypoint point) {
+        ServerLevel target = levelOf(player, point);
+        if (target == null) return false;
+        boolean op = player.level().getServer().getPlayerList().isOp(player.nameAndId());
+        return JourneyMapRules.teleportAllowed(op, target != player.level());
+    }
+
+    private static ServerLevel levelOf(ServerPlayer player, Waypoint point) {
+        for (ServerLevel level : player.level().getServer().getAllLevels()) {
+            if (level.dimension().identifier().toString().equals(point.getPrimaryDimension())) {
+                return level;
+            }
+        }
+        return null;
+    }
+
+    private static void teleport(ServerPlayer player, boolean shared, String guid) {
+        if (!allowed(player, shared)) return;
+        Waypoint point = shared ? api().getGlobalWaypoint(guid) : api().getWaypoint(player.getUUID(), guid);
+        // 押した時点の設定で判定し直す。
+        if (point == null || !canTeleport(player, point)) {
+            tell(player, "このウェイポイントへはテレポートできません。");
+            return;
+        }
+        player.teleportTo(levelOf(player, point), point.getX() + 0.5, point.getY(), point.getZ() + 0.5, Set.of(),
+                player.getYRot(), player.getXRot(), false);
     }
 
     /** 自分のいるディメンションと、ウェイポイントのディメンションの両方が座標の表示を許すときだけ見せる。 */

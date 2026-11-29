@@ -57,6 +57,10 @@ final class JourneyMapPresentation {
     static final int DEATH = 15;
     /** モブの種類ごとの顔のアイコン。目印の番号はここから種類の数だけ続く。 */
     static final int FIRST_ICON = 16;
+    /** 個人ウェイポイントの色つきの目印。JourneyMap のウェイポイントの色を、近い 8 色に寄せて選ぶ。 */
+    static final int FIRST_WAYPOINT_COLOR = 32;
+    private static final int[] WAYPOINT_COLORS =
+            {0xff4a4a, 0xff9a30, 0xffe040, 0x50e060, 0x40e0e0, 0x4a7cff, 0xc060ff, 0xffffff};
     // ミニマップで重なったときに上に残す順。
     // 重なったときに上に残す順。モブのアイコンは、その種類の区分と同じ順位で置く。
     private static final int[] STAMP_ORDER = {ANIMAL, VILLAGER, HOSTILE, OTHER_PLAYER, SHARED, DEATH, PERSONAL};
@@ -85,6 +89,7 @@ final class JourneyMapPresentation {
     private static final int FIRST_STAMP = 560;
     private static final int FIRST_ARROW_STAMP = 630;
     private static final int FIRST_ICON_STAMP = 710;
+    private static final int FIRST_COLOR_STAMP = 850;
     private static final int IMAGE_LIMIT = 26 * 36;
     private static final String TEXTURES = "textures/modbridge/journeymap/";
     // 円の中心は自分のいるマスの中心、半径は UI 上の 41px。hud_screen.json の枠画像と合わせる。
@@ -177,7 +182,8 @@ final class JourneyMapPresentation {
                 int first;
                 if (layer < STAMP_ORDER.length) {
                     if (category(marker) != STAMP_ORDER[layer]) continue;
-                    first = marker >= FIRST_ICON ? FIRST_ICON_STAMP + (marker - FIRST_ICON) * 9
+                    first = marker >= FIRST_WAYPOINT_COLOR ? FIRST_COLOR_STAMP + (marker - FIRST_WAYPOINT_COLOR) * 9
+                            : marker >= FIRST_ICON ? FIRST_ICON_STAMP + (marker - FIRST_ICON) * 9
                             : FIRST_STAMP + (marker - PERSONAL) * 9;
                 } else {
                     // 自分の矢印は最後に置き、ほかの目印より上に残す。
@@ -263,6 +269,14 @@ final class JourneyMapPresentation {
                         arrow(canvas, angle);
                     });
                 }
+                for (int color = 0; color < WAYPOINT_COLORS.length; color++) {
+                    int rgb = WAYPOINT_COLORS[color];
+                    writeStamp(zip, FIRST_COLOR_STAMP + color * 9, canvas -> {
+                        badge(canvas, 0x1a1a22, 0x1a1a22);
+                        canvas.setColor(new Color(rgb));
+                        canvas.fillPolygon(new int[] {8, 14, 8, 2}, new int[] {2, 8, 14, 8}, 4);
+                    });
+                }
                 for (int icon = 0; icon < MOB_ICONS.length; icon++) {
                     String[] rows = MOB_ICONS[icon].rows();
                     writeStamp(zip, FIRST_ICON_STAMP + icon * 9, canvas -> face(canvas, rows));
@@ -288,8 +302,27 @@ final class JourneyMapPresentation {
 
     /** 目印の区分。モブのアイコンは、敵対・動物・村人のどれかに属する。 */
     static int category(int marker) {
+        if (marker >= FIRST_WAYPOINT_COLOR && marker < FIRST_WAYPOINT_COLOR + WAYPOINT_COLORS.length) return PERSONAL;
         return marker >= FIRST_ICON && marker < FIRST_ICON + MOB_ICONS.length ? MOB_ICONS[marker - FIRST_ICON].category()
                 : marker;
+    }
+
+    /** ウェイポイントの色に最も近い色の目印。 */
+    static int waypointMarker(int rgb) {
+        int best = 0;
+        for (int index = 1; index < WAYPOINT_COLORS.length; index++) {
+            if (distance(rgb & 0xffffff, WAYPOINT_COLORS[index]) < distance(rgb & 0xffffff, WAYPOINT_COLORS[best])) {
+                best = index;
+            }
+        }
+        return FIRST_WAYPOINT_COLOR + best;
+    }
+
+    private static int distance(int a, int b) {
+        int red = (a >> 16 & 255) - (b >> 16 & 255);
+        int green = (a >> 8 & 255) - (b >> 8 & 255);
+        int blue = (a & 255) - (b & 255);
+        return red * red + green * green + blue * blue;
     }
 
     /**

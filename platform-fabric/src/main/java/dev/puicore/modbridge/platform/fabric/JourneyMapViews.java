@@ -419,7 +419,8 @@ final class JourneyMapViews {
 
     private static void markWaypoint(Waypoint point, String dimension, Viewport viewport, int[] markers, int marker) {
         if (point.isEnabled() && point.showOnMap() && dimension.equals(point.getPrimaryDimension())) {
-            viewport.mark(markers, point.getX(), point.getZ(), JourneyMapBedrock.isDeathPoint(point) ? DEATH : marker);
+            viewport.mark(markers, point.getX(), point.getZ(), JourneyMapBedrock.isDeathPoint(point) ? DEATH
+                    : marker == PERSONAL ? JourneyMapPresentation.waypointMarker(point.getColor()) : marker);
         }
     }
 

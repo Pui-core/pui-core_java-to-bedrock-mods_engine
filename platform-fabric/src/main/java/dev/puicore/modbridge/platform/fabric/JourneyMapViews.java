@@ -453,7 +453,9 @@ final class JourneyMapViews {
             if (PROBES <= 0 || probes != null) return;
             probes = new ServerBossEvent[PROBES];
             for (int index = 0; index < PROBES; index++) {
-                String name = JourneyMapPresentation.FRAME_PREFIX + "t_" + " ".repeat(index * 5) + (HUD_BARS + index + 1);
+                // 1 本目は 2 文字での画像選択の検証用。残りは番号を表示する。
+                String name = index == 0 ? JourneyMapPresentation.FRAME_PREFIX + "u_ab7k42"
+                        : JourneyMapPresentation.FRAME_PREFIX + "t_" + " ".repeat(index * 5) + (HUD_BARS + index + 1);
                 probes[index] = new ServerBossEvent(UUID.randomUUID(), Component.literal(name),
                         BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS);
                 probes[index].addPlayer(player);

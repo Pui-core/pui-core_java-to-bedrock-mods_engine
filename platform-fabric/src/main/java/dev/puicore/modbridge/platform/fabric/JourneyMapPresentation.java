@@ -171,6 +171,10 @@ final class JourneyMapPresentation {
                         BOSS_NAME_SHIFT);
                 writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, MAP_TILE, true, 0);
                 writePng(zip, "textures/modbridge/journeymap_label.png", draw(canvas -> fill(canvas, 0x101828)));
+                // 検証用。2 文字で画像を選べるかを実機で確かめる（起動引数で有効にしたときだけ表示される）。
+                for (String name : new String[] {"ab", "b7", "42"}) {
+                    writePng(zip, TEXTURES + "test_" + name + ".png", draw(canvas -> fill(canvas, 0x30e060)));
+                }
                 writePng(zip, "textures/modbridge/journeymap_disc.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::disc));
                 writePng(zip, "textures/modbridge/journeymap_ring.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::ring));
                 var transparent = draw(canvas -> {});

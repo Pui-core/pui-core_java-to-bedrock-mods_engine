@@ -1,6 +1,6 @@
 # ADR-0006: Mode B のビヘイビアパック生成と .mcaddon
 
-- 状態: 採用（Minecraft for Windows 26.65 で素材とレシピを確認、公式 BDS は未検証）
+- 状態: 採用（Windows 版 26.65 のローカルワールドで素材・レシピ・加工を確認。公式 BDS 1.26.66.1 の Windows と WSL Ubuntu でパックの読込・更新・復旧を確認）
 - 日付: 2026-11-27
 - 関連: #6, #4, #1、前提は ADR-0004
 
@@ -28,7 +28,8 @@ Mode B では、Java の MOD のコードを BDS で動かさず、宣言デー�
   | アイテム | `minecraft:item`。`minecraft:icon` の `textures.default` に、item_texture.json の短縮名を書く。名前は `minecraft:display_name` で `item.<id>.name` を参照する |
   | ブロック | `minecraft:block`。形は `minecraft:geometry.full_block`。面は `material_instances` で、全面が同じなら `*` だけ、違う面があれば側面（north）を `*` にして違う面だけを書く。描画方法はリソースパックで判定した `render`（opaque / alpha_test / blend） |
   | ブロックアイテム | ファイルを作らない（Bedrock がブロックから自動で作る） |
-  | レシピ | `crafting_shaped` → `minecraft:recipe_shaped`、`crafting_shapeless` → `minecraft:recipe_shapeless`（`tags` は `crafting_table`）。材料と結果は、単一のアイテムのものだけ |
+  | 作業台のレシピ | `crafting_shaped` → `minecraft:recipe_shaped`、`crafting_shapeless` → `minecraft:recipe_shapeless`（`tags` は `crafting_table`）。材料と結果は、単一のアイテムのものだけ |
+  | 加熱レシピ（v0.4.0） | `smelting`、`blasting`、`smoking`、`campfire_cooking` → `minecraft:recipe_furnace`。機器に合わせて `furnace`、`blast_furnace`、`smoker`、`campfire` と `soul_campfire` のタグを使う。材料1種と結果1個に対応する |
 
 - 左右非対称の定形レシピは書式 `1.20.80` の `assume_symmetry: true` で、Java と同じく左右両方の配置を受け付ける。[Bedrock の定形レシピ](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/recipe_shaped?view=minecraft-bedrock-stable)
 
@@ -37,7 +38,8 @@ Mode B では、Java の MOD のコードを BDS で動かさず、宣言デー�
   - タグ（`#c:ingots` など）や、複数候補の材料
   - 成分付きの結果
   - このパックで変換していない MOD のアイテム
-  - 作業台以外の種類（かまどなど。v0.4.0）
+  - 加熱レシピの複数個の結果、醸造・鍛冶などの非対応の種類
+- **加熱時間と経験値**: Bedrock の加熱レシピでは指定できないので、Bedrock 側の仕様を使う。対応表は PARTIAL とし、`RECIPE_COOKING_DEFAULTS`（WARN）を出す。 [Bedrock の加熱レシピ仕様](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/recipereference/examples/recipedefinitions/recipe_furnace?view=minecraft-bedrock-stable)
 - **バニラのアイテム**: 材料・結果にバニラのアイテムがあるレシピは、ID が Java と同じとみなして変換する。ただし PARTIAL にし、`VANILLA_ID_ASSUMED`（WARN）で該当する ID を示す。Bedrock では名前が違うバニラのアイテムがあるため。
 
 ### 黙って欠落させない
@@ -79,7 +81,7 @@ Mode B では、Java の MOD のコードを BDS で動かさず、宣言デー�
   - ブロックアイテムのファイルを作らないこと
   - RP への依存と `.mcaddon` の中身
   - `JAVA_LOGIC_NOT_CONVERTED` が出ること
-  - タグ・かまど・未変換の結果を SKIPPED にすること
+  - v0.3.0 で非対応だったタグ・かまど・未変換の結果を SKIPPED にすること
   - バニラの ID を PARTIAL にすること
   - 4 つの成果物でのキャッシュの検証と、対応表を書き換えたキャッシュを使わないこと
   - レシピの識別子の衝突で何も作らないこと
@@ -94,12 +96,23 @@ Mode B では、Java の MOD のコードを BDS で動かさず、宣言デー�
 
 ## Minecraft for Windows 26.65 のローカル実測（2026-11-28）
 
-- Bedrock のコンテンツログで、`unlock` がない 1.20 以降のレシピが読み込まれないことを確認した。
-- 変換後の材料 ID を解放条件に入れた定形・不定形レシピは、純正クライアントで読み込みエラーがなく、作業台で fixture のブロック1個からインゴット9個を得て、ブロック1個へ戻せた。Java の進捗に基づく解放条件の変換は対象外。
+- fixture 0.0.4 と Compressed Blocks 1.0.3 の生成済み RP・BP を隔離ワールドに同梱してインポートした。fixture のブロック・アイテムの描画と、サバイバルで試験用加工台と鍛冶台からフォームが開くことを確認した。
+- 試験用加工台で銅インゴット4個のうち2個を消費し、試験用インゴット1個を得た。鍛冶台では丸石18個のうち9個を消費し、圧縮丸石1個を得た。
+- ワールドを保存して開き直した後、加工台と鍛冶台が同じ場所にあり、残った材料と加工結果が所持品に保持された。
+- Bedrock のコンテンツログで、`unlock` がない 1.20 以降のレシピを読み込めないことを確認した。変換後の材料 ID を解放条件に登録すると、レシピブックに表示される。作業台でブロック1個からインゴット9個を取得し、定形レシピでブロック1個に戻せることを確認した。Java の進捗に基づく解放条件の変換は対象外。
+- レシピ修正は PR #25 で先に取り込んだ。加工ルールを含まない PR #25 単体のパックでも、純正クライアントで作業台の両方向のレシピを確認した。
+- v0.4.0 の fixture の加熱レシピ4種は Java 26.3 の実行時レジストリに登録された。生成パックを入れた Windows の隔離ワールドでは、かまど・溶鉱炉・燻製器の出力欄にテストインゴットが入り、通常の焚き火と魂の焚き火からも同じアイテムを回収できた。
+
+## 公式 BDS 1.26.66.1 の加工実測
+
+- Windows の v0.4.0 隔離ワールドでは、必須リソースパックを有効にして PC とスマートフォンの同時入場を確認した。両方の所持品に試験用加工インゴットがあり、鍛冶台の丸石圧縮も実機で確認した。正常停止・再起動後に2台が再入場し、加工台と両者の所持品を照合した。
+- WSL Ubuntu の隔離ワールドでは配布用 v0.4.0 の BP を変更せずに起動した。別の試験段階で同じ生成スクリプトに計測処理を付け、試験用チェストの実コンテナに加工処理を実行した。自作加工台の銅2個と Compressed Blocks 1.0.3 の丸石9個がそれぞれ変換され、材料不足、名前付き材料、空き不足では内容が変わらなかった。途中の書き込み失敗を注入した場合は全スロットが復元された。正常停止・再起動後に加工結果と復元後の内容を照合した。この自動試験ではプレイヤーのフォーム操作を行っていない。
+- WSL Ubuntu の公式 BDS に純正統合版で接続し、銅加工と丸石圧縮を確認した。同じアカウントが A・B・復旧後の A に再入場し、加工台のフォームは B から A に戻った。復旧後の加工品名は `PMB Ingot A` で、復旧直後のワールドと両パックは更新前と SHA-256 が一致した。
+- Windows・Linux の自動試験と実クライアント試験の対応を [PR #24](https://github.com/Pui-core/pui-core_java-to-bedrock-mods_engine/pull/24) に記録した。
 
 ## 未検証・既知の制約
 
-- 公式 BDS でのパック読込、複数人参加、再起動後の保存は未確認。
+- Windows 公式 BDS の更新・復旧後の純正クライアント表示は未確認。パックの再転送が省略されることは、Linux BDS と検証クライアントで確認した。
 - BDS への配置と復旧の設計は [ADR-0007](0007-bds-install-and-rollback.md) を参照。
 - Java のコードで決まる性質は、Mode A で取得した実行時レジストリから補える見込み。実行時レジストリにスタック数・硬さなどを足すのは、将来の課題。
 - レシピのバニラのアイテム ID の対応表は無い。

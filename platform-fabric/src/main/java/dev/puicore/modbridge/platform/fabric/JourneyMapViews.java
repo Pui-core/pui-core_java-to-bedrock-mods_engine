@@ -58,7 +58,7 @@ import org.geysermc.geyser.api.pack.option.ResourcePackOption;
 /** ミニマップと全画面のビューポート。地形と JourneyMap の地点をプレイヤー別に描く。 */
 final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
-    // 1 マスあたりのブロック数。ミニマップは直径約 82 ブロック、全画面地図は開いたとき 76×60 ブロック。
+    // 1 マスあたりのブロック数。ミニマップは直径約 82 ブロック、全画面地図は開いたとき 212×156 ブロック。
     private static final int HUD_SCALE = 2;
     private static final int HUD_SCALE_MIN = 1;
     private static final int HUD_SCALE_MAX = 8;

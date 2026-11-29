@@ -30,6 +30,8 @@ final class JourneyMapBedrock {
     private static final String COMMAND = "jmbe";
     private static final int PAGE_SIZE = 12;
     private static final int PERSONAL_LIMIT = 128;
+    private static final int COORDINATE_LIMIT = 29_999_984;
+    private static final int HEIGHT_LIMIT = 4096;
     private static final long FORM_LIFETIME = Duration.ofMinutes(2).toNanos();
 
     static void install() {
@@ -152,9 +154,8 @@ final class JourneyMapBedrock {
 
     static String addWaypoint(ServerPlayer player, String rawName) {
         if (!rules(player).personal()) return "このディメンションでは個人ウェイポイントを登録できません。";
-        String name = rawName == null ? "" : rawName.strip();
-        if (name.isEmpty() || name.codePointCount(0, name.length()) > 32
-                || name.codePoints().anyMatch(c -> Character.isISOControl(c) || c == '§')) {
+        String name = validName(rawName);
+        if (name == null) {
             return "表示できる文字で1〜32文字の名前を入力してください。";
         }
         var owner = player.getUUID();
@@ -219,11 +220,16 @@ final class JourneyMapBedrock {
                 .content(showCoordinates ? dimension + "\nX " + point.getX() + "  Y " + point.getY() + "  Z " + point.getZ()
                         : "座標は非表示です。")
                 .button("戻る");
-        if (!shared) form.button("このウェイポイントを削除");
+        if (!shared) form.button("編集").button("このウェイポイントを削除");
         form.validResultHandler(onResponse(player, connection, response -> {
             switch (response.clickedButtonId()) {
                 case 0 -> showWaypoints(player, connection, shared, page);
                 case 1 -> {
+                    if (!shared && allowed(player, false)) {
+                        editWaypoint(player, connection, guid, page);
+                    }
+                }
+                case 2 -> {
                     if (!shared && allowed(player, false)) {
                         api().deletePlayerWaypoint(player.getUUID(), guid);
                         showWaypoints(player, connection, false, page);
@@ -233,6 +239,72 @@ final class JourneyMapBedrock {
             }
         }));
         connection.sendForm(form.build());
+    }
+
+    /** JourneyMap のウェイポイント編集画面にあたる。名前・座標・地図への表示を変える。 */
+    private static void editWaypoint(ServerPlayer player, GeyserConnection connection, String guid, int page) {
+        Waypoint point = api().getWaypoint(player.getUUID(), guid);
+        if (point == null) {
+            showWaypoints(player, connection, false, page);
+            return;
+        }
+        boolean coordinates = rules(player).coordinates();
+        var form = CustomForm.builder().title("ウェイポイントを編集")
+                .input("名前（32文字まで）", "", shortName(point))
+                .toggle("地図に表示する", point.isEnabled());
+        if (coordinates) {
+            form.input("X", "", String.valueOf(point.getX()))
+                    .input("Y", "", String.valueOf(point.getY()))
+                    .input("Z", "", String.valueOf(point.getZ()));
+        }
+        form.validResultHandler(onResponse(player, connection, response -> {
+            if (!allowed(player, false)) return;
+            Waypoint current = api().getWaypoint(player.getUUID(), guid);
+            if (current == null) return;
+            String name = validName(response.asInput(0));
+            if (name == null) {
+                tell(player, "表示できる文字で1〜32文字の名前を入力してください。");
+                return;
+            }
+            Integer x = current.getX();
+            Integer y = current.getY();
+            Integer z = current.getZ();
+            if (coordinates) {
+                x = coordinate(response.asInput(2), COORDINATE_LIMIT);
+                y = coordinate(response.asInput(3), HEIGHT_LIMIT);
+                z = coordinate(response.asInput(4), COORDINATE_LIMIT);
+                if (x == null || y == null || z == null) {
+                    tell(player, "座標は整数で入力してください。");
+                    return;
+                }
+            }
+            // サーバー API に更新の操作はないので、同じ ID のまま入れ直す。
+            api().deletePlayerWaypoint(player.getUUID(), guid);
+            current.setName(name);
+            current.setEnabled(response.asToggle(1));
+            current.setPos(x, y, z);
+            api().addPlayerWaypoint(player.getUUID(), current);
+            tell(player, api().getWaypoint(player.getUUID(), guid) != null ? "ウェイポイントを更新しました。"
+                    : "サーバーがウェイポイントの更新を受け付けませんでした。");
+            showWaypoints(player, connection, false, page);
+        }));
+        connection.sendForm(form.build());
+    }
+
+    private static Integer coordinate(String text, int limit) {
+        try {
+            int value = Integer.parseInt(text == null ? "" : text.strip());
+            return Math.abs(value) <= limit ? value : null;
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    private static String validName(String rawName) {
+        String name = rawName == null ? "" : rawName.strip();
+        boolean valid = !name.isEmpty() && name.codePointCount(0, name.length()) <= 32
+                && name.codePoints().noneMatch(c -> Character.isISOControl(c) || c == '§');
+        return valid ? name : null;
     }
 
     private static String shortName(Waypoint point) {

@@ -44,8 +44,8 @@ final class JourneyMapPresentation {
     /** 地図の帯に続く、自分の向き・時刻・座標・バイオームを送る 1 本。 */
     static final int HUD_BARS = HUD_BANDS + 1;
     // 全画面地図。フォームの本文には長さの制限がないので、1 枚の文字列で送る。
-    static final int MAP_WIDTH = 37;
-    static final int MAP_HEIGHT = 29;
+    static final int MAP_WIDTH = 53;
+    static final int MAP_HEIGHT = 39;
     /** 目印の番号。1〜8 は自分の向き（北から45度刻み）。 */
     static final int PLAYER = 1;
     static final int PERSONAL = 9;
@@ -59,7 +59,7 @@ final class JourneyMapPresentation {
 
     private static final int IMAGE_SIZE = 16;
     private static final int HUD_TILE = 2;
-    private static final int MAP_TILE = 4;
+    private static final int MAP_TILE = 5;
     private static final int HEADER_LENGTH = 8;
     // 帯の番号は 2 進数。立っている桁だけ大文字を置き、UI は桁ごとの余白を出し入れして縦位置を決める。
     private static final String BAND_BITS = "ACEG";
@@ -247,7 +247,10 @@ final class JourneyMapPresentation {
                 }
                 for (int direction = 0; direction < 8; direction++) {
                     double angle = direction * Math.PI / 4;
-                    writeStamp(zip, FIRST_ARROW_STAMP + direction * 9, canvas -> arrow(canvas, angle));
+                    writeStamp(zip, FIRST_ARROW_STAMP + direction * 9, canvas -> {
+                        badge(canvas, 0x2a2118, 0x2a2118);
+                        arrow(canvas, angle);
+                    });
                 }
                 for (int direction = 0; direction < 16; direction++) {
                     double angle = direction * Math.PI / 8;
@@ -283,26 +286,31 @@ final class JourneyMapPresentation {
     private static Consumer<Graphics2D> markShape(int kind) {
         return switch (kind) {
             case PERSONAL -> canvas -> {
-                canvas.setColor(new Color(0x49273e));
-                canvas.fillPolygon(new int[] {8, 16, 8, 0}, new int[] {0, 8, 16, 8}, 4);
+                badge(canvas, 0x49273e, 0x49273e);
                 canvas.setColor(new Color(0xff98d2));
                 canvas.fillPolygon(new int[] {8, 14, 8, 2}, new int[] {2, 8, 14, 8}, 4);
             };
             case SHARED -> canvas -> {
-                dot(canvas, 0x123c39, 0x7ef0de);
+                badge(canvas, 0x123c39, 0x7ef0de);
                 canvas.setColor(new Color(0x123c39));
                 canvas.fillOval(6, 6, 4, 4);
             };
-            case OTHER_PLAYER -> canvas -> {
-                canvas.setColor(new Color(0x1c2530));
-                canvas.fillRect(1, 1, 14, 14);
-                canvas.setColor(new Color(0xffffff));
-                canvas.fillRect(3, 3, 10, 10);
-            };
-            case HOSTILE -> canvas -> dot(canvas, 0x4a0d0d, 0xff3b30);
-            case ANIMAL -> canvas -> dot(canvas, 0x1d3d12, 0x9dff4a);
-            default -> canvas -> dot(canvas, 0x33204d, 0xc88cff);
+            case OTHER_PLAYER -> canvas -> badge(canvas, 0x1c2530, 0xffffff);
+            case HOSTILE -> canvas -> badge(canvas, 0x4a0d0d, 0xff3b30);
+            case ANIMAL -> canvas -> badge(canvas, 0x1d3d12, 0x9dff4a);
+            default -> canvas -> badge(canvas, 0x33204d, 0xc88cff);
         };
+    }
+
+    /**
+     * 目印の下地。目印は 3×3 マスの地形を置き換えるので、透明な部分があると下の地形が抜けて見える。
+     * 角を少し丸めた四角で、ほぼ全面を塗る。
+     */
+    private static void badge(Graphics2D canvas, int edge, int fill) {
+        canvas.setColor(new Color(edge));
+        canvas.fillRoundRect(0, 0, 16, 16, 5, 5);
+        canvas.setColor(new Color(fill));
+        canvas.fillRoundRect(2, 2, 12, 12, 4, 4);
     }
 
     /** マスごとに画像コントロールを 1 つ並べる。画像名は固定の名前と、文字列から切り出した 2 文字で決める。 */
@@ -320,6 +328,8 @@ final class JourneyMapPresentation {
         var caption = ui.getAsJsonObject("modbridge_journeymap_caption");
         if (caption != null) {
             int end = first + width * height * 2;
+            // 説明文は地図のすぐ下に置く。
+            caption.add("offset", pair(0, height * size + 6));
             caption.getAsJsonArray("bindings").get(1).getAsJsonObject()
                     .addProperty("source_property_name", "(" + bindingName + " - " + prefix(bindingName, end) + ")");
         }
@@ -648,13 +658,6 @@ final class JourneyMapPresentation {
             canvas.setColor(side == 0 ? new Color(0xff, 0xff, 0xff) : new Color(0x9a, 0xa4, 0xe8));
             canvas.fill(new Ellipse2D.Double(x - mark / 2, y - mark / 2, mark, mark));
         }
-    }
-
-    private static void dot(Graphics2D canvas, int edge, int fill) {
-        canvas.setColor(new Color(edge));
-        canvas.fillOval(0, 0, 16, 16);
-        canvas.setColor(new Color(fill));
-        canvas.fillOval(2, 2, 12, 12);
     }
 
     private static void arrow(Graphics2D canvas, double angle) {

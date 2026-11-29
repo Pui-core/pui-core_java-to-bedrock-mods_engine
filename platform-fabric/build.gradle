@@ -55,6 +55,13 @@ def fetchGeyserApi = tasks.register('fetchGeyserApi') {
 	}
 }
 
+repositories {
+	maven {
+		url = uri('https://maven.blamejared.com')
+		content { includeModule('info.journeymap', 'journeymap-api-fabric') }
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -67,6 +74,7 @@ dependencies {
 
 	compileOnly files(geyserDir.map { it.file('Geyser-Fabric.jar') }, geyserDir.map { it.file('events-1.1-SNAPSHOT.jar') },
 			geyserDir.map { it.file('base-api-1.0.3.jar') }, geyserDir.map { it.file('cumulus-1.1.2.jar') }).builtBy(fetchGeyserApi)
+	compileOnly('info.journeymap:journeymap-api-fabric:26.3-2.0.0') { transitive = false }
 }
 
 processResources {

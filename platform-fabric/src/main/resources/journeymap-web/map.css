@@ -1,0 +1,52 @@
+:root {
+  color-scheme: dark;
+  font: 14px system-ui, sans-serif;
+  color: #f5f7f7;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+}
+
+.minimap {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+}
+
+.map {
+  position: relative;
+  width: clamp(108px, 34vmin, 192px);
+  border: 2px solid #152027;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #d4e6e080, 0 3px 14px #121c2470;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+.north {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  background: #152027e8;
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+p {
+  max-width: min(32ch, calc(100vw - 24px));
+  margin: 0;
+  padding: 7px 10px;
+  background: #152027;
+  border-radius: 5px;
+}

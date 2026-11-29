@@ -8,7 +8,8 @@
 	"license": "LicenseRef-Undecided",
 	"environment": "server",
 	"entrypoints": {
-		"server": ["dev.puicore.modbridge.platform.fabric.ModBridgeFabric"]
+		"server": ["dev.puicore.modbridge.platform.fabric.ModBridgeFabric"],
+		"journeymap_server": ["dev.puicore.modbridge.platform.fabric.JourneyMapServerPlugin"]
 	},
 	"mixins": ["modbridge.mixins.json"],
 	"depends": {

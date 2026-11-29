@@ -34,6 +34,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -390,7 +391,10 @@ final class JourneyMapViews {
         for (int kind : new int[] {ANIMAL, VILLAGER, HOSTILE, OTHER_PLAYER}) {
             for (LivingEntity entity : nearby) {
                 if (radarKind(entity, rules) == kind) {
-                    viewport.mark(markers, entity.getBlockX(), entity.getBlockZ(), kind);
+                    // 種類ごとの顔のアイコンがあればそれを、なければ区分の目印を置く。
+                    String type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath();
+                    viewport.mark(markers, entity.getBlockX(), entity.getBlockZ(),
+                            JourneyMapPresentation.mobMarker(type, kind));
                 }
             }
         }

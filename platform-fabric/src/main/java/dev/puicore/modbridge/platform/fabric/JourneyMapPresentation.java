@@ -55,7 +55,10 @@ final class JourneyMapPresentation {
     static final int ANIMAL = 13;
     static final int VILLAGER = 14;
     static final int DEATH = 15;
+    /** モブの種類ごとの顔のアイコン。目印の番号はここから種類の数だけ続く。 */
+    static final int FIRST_ICON = 16;
     // ミニマップで重なったときに上に残す順。
+    // 重なったときに上に残す順。モブのアイコンは、その種類の区分と同じ順位で置く。
     private static final int[] STAMP_ORDER = {ANIMAL, VILLAGER, HOSTILE, OTHER_PLAYER, SHARED, DEATH, PERSONAL};
 
     private static final int IMAGE_SIZE = 16;
@@ -73,12 +76,16 @@ final class JourneyMapPresentation {
     private static final int BOSS_NAME_SHIFT = 3;
     // 画像名に使う文字。大文字と小文字を区別しない環境でも重ならない 36 文字に限る。
     private static final String SYMBOLS = "0123456789abcdefghijklmnopqrstuvwxyz";
-    private static final int COLOR_COUNT = 64;
+    // 地図色は 0〜61 の 62 色。画像名は 936 通りしかないので、使わない番号の分は画像を作らない。
+    private static final int COLOR_COUNT = 62;
     private static final int SHADES = 3;
     // 画像の番号。0 は透明、1 からが地図色×陰影、続いて目印。
-    private static final int GRIDS = 4;
-    private static final int FIRST_STAMP = 760;
-    private static final int FIRST_ARROW_STAMP = 830;
+    // 格子の線は「なし・上の辺・左の辺」の 3 通り。両方にかかる角のマスは上の辺だけにする。
+    private static final int GRIDS = 3;
+    private static final int FIRST_STAMP = 560;
+    private static final int FIRST_ARROW_STAMP = 630;
+    private static final int FIRST_ICON_STAMP = 710;
+    private static final int IMAGE_LIMIT = 26 * 36;
     private static final String TEXTURES = "textures/modbridge/journeymap/";
     // 円の中心は自分のいるマスの中心、半径は UI 上の 41px。hud_screen.json の枠画像と合わせる。
     private static final int HUD_RADIUS = 41;
@@ -107,7 +114,8 @@ final class JourneyMapPresentation {
     private static int terrainImage(int color, int shade) {
         if (color <= 0 || color >= COLOR_COUNT) return 0;
         int light = Math.min(shade & 3, SHADES - 1);
-        return 1 + ((color - 1) * SHADES + light) * GRIDS + (shade >> 2 & 3);
+        int grid = shade >> 2 & 3;
+        return 1 + ((color - 1) * SHADES + light) * GRIDS + (grid == 3 ? 1 : grid);
     }
 
     /**
@@ -168,8 +176,9 @@ final class JourneyMapPresentation {
                 int marker = markers[index];
                 int first;
                 if (layer < STAMP_ORDER.length) {
-                    if (marker != STAMP_ORDER[layer]) continue;
-                    first = FIRST_STAMP + (marker - PERSONAL) * 9;
+                    if (category(marker) != STAMP_ORDER[layer]) continue;
+                    first = marker >= FIRST_ICON ? FIRST_ICON_STAMP + (marker - FIRST_ICON) * 9
+                            : FIRST_STAMP + (marker - PERSONAL) * 9;
                 } else {
                     // 自分の矢印は最後に置き、ほかの目印より上に残す。
                     if (!arrows || marker < PLAYER || marker >= PLAYER + 8) continue;
@@ -197,6 +206,7 @@ final class JourneyMapPresentation {
      * 「04」が「4」になって画像名と合わなくなる。
      */
     private static String imageName(int image) {
+        if (image < 0 || image >= IMAGE_LIMIT) throw new IllegalArgumentException("image " + image);
         return "" + SYMBOLS.charAt(10 + image / SYMBOLS.length()) + SYMBOLS.charAt(image % SYMBOLS.length());
     }
 
@@ -237,8 +247,8 @@ final class JourneyMapPresentation {
                                 fill(canvas, rgb);
                                 // JourneyMap の格子と同じ、チャンク境界の薄い線。
                                 canvas.setColor(new Color(0, 0, 0, 72));
-                                if ((lines & 1) != 0) canvas.fillRect(0, 0, IMAGE_SIZE, 2);
-                                if ((lines & 2) != 0) canvas.fillRect(0, 0, 2, IMAGE_SIZE);
+                                if (lines == 1) canvas.fillRect(0, 0, IMAGE_SIZE, 2);
+                                if (lines == 2) canvas.fillRect(0, 0, 2, IMAGE_SIZE);
                             }));
                         }
                     }
@@ -252,6 +262,10 @@ final class JourneyMapPresentation {
                         badge(canvas, 0x2a2118, 0x2a2118);
                         arrow(canvas, angle);
                     });
+                }
+                for (int icon = 0; icon < MOB_ICONS.length; icon++) {
+                    String[] rows = MOB_ICONS[icon].rows();
+                    writeStamp(zip, FIRST_ICON_STAMP + icon * 9, canvas -> face(canvas, rows));
                 }
                 for (int direction = 0; direction < 16; direction++) {
                     double angle = direction * Math.PI / 8;
@@ -270,6 +284,101 @@ final class JourneyMapPresentation {
 
     private static void writeImage(ZipOutputStream zip, int image, BufferedImage content) throws IOException {
         writePng(zip, TEXTURES + "t_" + imageName(image) + ".png", content);
+    }
+
+    /** 目印の区分。モブのアイコンは、敵対・動物・村人のどれかに属する。 */
+    static int category(int marker) {
+        return marker >= FIRST_ICON && marker < FIRST_ICON + MOB_ICONS.length ? MOB_ICONS[marker - FIRST_ICON].category()
+                : marker;
+    }
+
+    /**
+     * モブの種類に顔のアイコンがあればその番号、なければ区分の目印を返す。
+     *
+     * @param type エンティティの種類の ID のパス（例: creeper）
+     * @param category レーダーの設定を通った区分（HOSTILE・ANIMAL・VILLAGER）
+     */
+    static int mobMarker(String type, int category) {
+        Integer icon = MOB_ICON_BY_TYPE.get(type);
+        return icon != null && MOB_ICONS[icon].category() == category ? FIRST_ICON + icon : category;
+    }
+
+    /** 8×8 の顔の絵。文字は {@link #FACE_COLORS} の色。 */
+    private record MobIcon(int category, String[] rows, String... types) {}
+
+    // JourneyMap 本体のアイコン画像は使わず、ここで描いた絵を使う。
+    private static final MobIcon[] MOB_ICONS = {
+        new MobIcon(HOSTILE, new String[] {
+            "gggggggg", "gkkggkkg", "gkkggkkg", "gggkkggg", "ggkkkkgg", "ggkkkkgg", "ggkggkgg", "gggggggg"}, "creeper"),
+        new MobIcon(HOSTILE, new String[] {
+            "zzzzzzzz", "zzzzzzzz", "zZZzzZZz", "zkkzzkkz", "zzzZZzzz", "zzZZZZzz", "zzzzzzzz", "zZzzzzZz"},
+            "zombie", "husk", "drowned", "zombie_villager"),
+        new MobIcon(HOSTILE, new String[] {
+            "ssssssss", "ssssssss", "sddssdds", "sddssdds", "sssSSsss", "ssssssss", "sdsdsdsd", "ssssssss"},
+            "skeleton", "stray", "bogged", "wither_skeleton"),
+        new MobIcon(HOSTILE, new String[] {
+            "dddddddd", "dkddddkd", "drrddrrd", "drrddrrd", "dddrrddd", "ddrddrdd", "dkddddkd", "dddddddd"},
+            "spider", "cave_spider"),
+        new MobIcon(HOSTILE, new String[] {
+            "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "pPpkkpPp", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk", "kkkkkkkk"}, "enderman"),
+        new MobIcon(HOSTILE, new String[] {
+            "dddddddd", "dPPPPPPd", "nnnnnnnn", "nkknnkkn", "nnnNNnnn", "nnnNNnnn", "nnmmmmnn", "nnnnnnnn"}, "witch"),
+        new MobIcon(HOSTILE, new String[] {
+            "llllllll", "lLLllLLl", "lLLllLLl", "llllllll", "lllllLLl", "llllllll", "llllllll", "llllllll"},
+            "slime", "magma_cube"),
+        new MobIcon(ANIMAL, new String[] {
+            "bbbwwbbb", "bbbwwbbb", "bkbwwbkb", "bbbwwbbb", "bhhhhhhb", "bhkhhkhb", "bhhhhhhb", "bbhhhhbb"},
+            "cow", "mooshroom"),
+        new MobIcon(ANIMAL, new String[] {
+            "iiiiiiii", "iiiiiiii", "ikiiiiki", "iiiiiiii", "iiIIIIii", "iiIkkIii", "iiIIIIii", "iiiiiiii"}, "pig"),
+        new MobIcon(ANIMAL, new String[] {
+            "wwwwwwww", "wwwwwwww", "wnnnnnnw", "wknnnnkw", "wnnnnnnw", "wnniinnw", "wnnnnnnw", "wwwwwwww"}, "sheep"),
+        new MobIcon(ANIMAL, new String[] {
+            "wwwwwwww", "wwwwwwww", "wkwwwwkw", "wwwwwwww", "wwyyyyww", "wwyyyyww", "wwwrrwww", "wwwrrwww"}, "chicken"),
+        new MobIcon(ANIMAL, new String[] {
+            "hhhhhhhh", "hhhhhhhh", "hkhhhhkh", "hhwwwwhh", "hhwwwwhh", "hhwkkwhh", "hhwwwwhh", "hhhhhhhh"}, "wolf"),
+        new MobIcon(ANIMAL, new String[] {
+            "NNNNNNNN", "NNNNNNNN", "NkNNNNkN", "NNNNNNNN", "NNNNNNNN", "NccccccN", "NckcckcN", "NccccccN"},
+            "horse", "donkey", "mule"),
+        new MobIcon(ANIMAL, new String[] {
+            "oooooooo", "oyooooyo", "okooooko", "oooooooo", "oowwwwoo", "oowiiwoo", "oowwwwoo", "oooooooo"},
+            "cat", "ocelot"),
+        new MobIcon(VILLAGER, new String[] {
+            "nnnnnnnn", "nnnnnnnn", "nNNNNNNn", "nwennewn", "nnnNNnnn", "nnnNNnnn", "nnNmmNnn", "nnnNNnnn"},
+            "villager", "wandering_trader"),
+    };
+    private static final java.util.Map<String, Integer> MOB_ICON_BY_TYPE = new java.util.HashMap<>();
+    private static final java.util.Map<Character, Integer> FACE_COLORS = java.util.Map.ofEntries(
+            java.util.Map.entry('k', 0x101010), java.util.Map.entry('w', 0xf4f4f4), java.util.Map.entry('g', 0x5bbf4a),
+            java.util.Map.entry('z', 0x4f8f3c), java.util.Map.entry('Z', 0x3a6b2e), java.util.Map.entry('s', 0xc8c8c8),
+            java.util.Map.entry('S', 0x8a8a8a), java.util.Map.entry('d', 0x3a3a3a), java.util.Map.entry('r', 0xd83a3a),
+            java.util.Map.entry('p', 0xc05cf0), java.util.Map.entry('P', 0x5a2a7a), java.util.Map.entry('n', 0xc99a6e),
+            java.util.Map.entry('N', 0x6b4a2e), java.util.Map.entry('b', 0x4a3324), java.util.Map.entry('i', 0xf0a0a0),
+            java.util.Map.entry('I', 0xc97070), java.util.Map.entry('y', 0xf0c838), java.util.Map.entry('o', 0xe08a2e),
+            java.util.Map.entry('l', 0x7edc5a), java.util.Map.entry('L', 0x4aa034), java.util.Map.entry('e', 0x3fae4a),
+            java.util.Map.entry('c', 0xefe3c8), java.util.Map.entry('h', 0xd8d8d8), java.util.Map.entry('m', 0x7a2a2a));
+
+    static {
+        for (int icon = 0; icon < MOB_ICONS.length; icon++) {
+            for (String type : MOB_ICONS[icon].types()) {
+                MOB_ICON_BY_TYPE.put(type, icon);
+            }
+        }
+    }
+
+    /** 8×8 の顔を、暗い縁つきで 16px の枠いっぱいに描く。透明な部分を残さない。 */
+    private static void face(Graphics2D canvas, String[] rows) {
+        canvas.setColor(new Color(0x101418));
+        canvas.fillRect(0, 0, IMAGE_SIZE, IMAGE_SIZE);
+        for (int row = 0; row < 8; row++) {
+            for (int column = 0; column < 8; column++) {
+                canvas.setColor(new Color(FACE_COLORS.get(rows[row].charAt(column))));
+                // 外周の 1px を縁に残し、内側の 14px に 8 マスを敷く。
+                int x = 1 + column * 14 / 8;
+                int y = 1 + row * 14 / 8;
+                canvas.fillRect(x, y, 1 + (column + 1) * 14 / 8 - x, 1 + (row + 1) * 14 / 8 - y);
+            }
+        }
     }
 
     /** 3×3 マスに分けて置く絵。48px に描いて 16px ずつ切り出す。 */

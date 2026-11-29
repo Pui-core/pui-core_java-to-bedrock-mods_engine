@@ -106,7 +106,9 @@ final class JourneyMapWeb implements AutoCloseable {
             for (int index = 0; index < rgb.length; index++) {
                 rgb[index] = JourneyMapPresentation.shadedRgb(frame.colors()[index], frame.shades()[index]);
             }
-            byte[] json = GSON.toJson(new WebFrame(frame.width(), rgb, frame.markers())).getBytes(StandardCharsets.UTF_8);
+            byte[] json = GSON.toJson(new WebFrame(frame.width(), rgb,
+                    // Web 側はモブの顔のアイコンを持たないので、区分の目印に直す。
+                    Arrays.stream(frame.markers()).map(JourneyMapPresentation::category).toArray())).getBytes(StandardCharsets.UTF_8);
             session.body = json;
         }
         session.previous = frame;

@@ -50,6 +50,8 @@ final class ServerMachineMenus {
             if (adapters != null) {
                 try {
                     adapters.close();
+                } catch (RuntimeException failure) {
+                    ModBridgeFabric.LOG.error("[modbridge] 加工アダプターの停止に失敗", failure);
                 } finally {
                     adapters = null;
                 }

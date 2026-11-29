@@ -15,7 +15,7 @@
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM3_') = #bossName))",
+        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM4_') = #bossName))",
         "target_property_name": "#visible"
       }
     ]
@@ -42,7 +42,7 @@
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#bossName - 'PMBJM3_') = #bossName))",
+        "source_property_name": "(not ((#bossName - 'PMBJM4_') = #bossName))",
         "target_property_name": "#visible"
       }
     ],

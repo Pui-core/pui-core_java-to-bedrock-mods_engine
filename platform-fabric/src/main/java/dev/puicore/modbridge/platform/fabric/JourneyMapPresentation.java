@@ -24,7 +24,7 @@ import net.minecraft.world.level.material.MapColor;
 
 /** 探索タイルから Bedrock の画像コントロールが読む色と目印の PNG を用意する。 */
 final class JourneyMapPresentation {
-    static final String FRAME_PREFIX = "PMBJM3_";
+    static final String FRAME_PREFIX = "PMBJM4_";
     static final String MAP_TITLE = "JourneyMap 地図";
     // 固定 Geyser はボスバー名を 256 文字に制限する。9×9×3 桁と接頭辞で 250 文字。
     static final int HUD_WIDTH = 9;
@@ -35,6 +35,8 @@ final class JourneyMapPresentation {
     static final int SHARED = 10;
     private static final int IMAGE_SIZE = 16;
     private static final int TILE_TOKEN_LENGTH = 3;
+    private static final int PALETTE_BANK_SIZE = 32;
+    private static final char TRANSPARENT_TILE = 'w';
     private static final String TEXTURES = "textures/modbridge/journeymap/";
     private static final HexFormat HEX = HexFormat.of();
 
@@ -48,8 +50,11 @@ final class JourneyMapPresentation {
         var frame = new StringBuilder(FRAME_PREFIX.length() + colors.length * TILE_TOKEN_LENGTH);
         frame.append(FRAME_PREFIX);
         for (int index = 0; index < colors.length; index++) {
-            frame.append(terrainRow(colors[index]));
-            frame.append(terrainColumn(colors[index]));
+            int color = colors[index];
+            char token = terrainToken(color);
+            boolean high = color >= PALETTE_BANK_SIZE;
+            frame.append(high ? TRANSPARENT_TILE : token);
+            frame.append(high ? token : TRANSPARENT_TILE);
             frame.append(HEX.toLowHexDigit(markers[index]));
         }
         return frame.toString();
@@ -71,10 +76,14 @@ final class JourneyMapPresentation {
                 writePng(zip, "textures/modbridge/journeymap_background.png", draw(canvas -> fill(canvas, 0x121c24)));
                 for (int color = 0; color < 64; color++) {
                     int rgb = terrainRgb(color);
-                    writePng(zip, TEXTURES + "terrain_" + terrainRow(color) + "_" + terrainColumn(color) + ".png",
+                    String bank = color < PALETTE_BANK_SIZE ? "terrain_low_" : "terrain_high_";
+                    writePng(zip, TEXTURES + bank + terrainToken(color) + ".png",
                             draw(canvas -> fill(canvas, rgb)));
                 }
-                writePng(zip, TEXTURES + "marker_0.png", draw(canvas -> {}));
+                var transparent = draw(canvas -> {});
+                writePng(zip, TEXTURES + "terrain_low_" + TRANSPARENT_TILE + ".png", transparent);
+                writePng(zip, TEXTURES + "terrain_high_" + TRANSPARENT_TILE + ".png", transparent);
+                writePng(zip, TEXTURES + "marker_0.png", transparent);
                 for (int direction = 0; direction < 8; direction++) {
                     double angle = direction * Math.PI / 4;
                     writePng(zip, TEXTURES + "marker_" + HEX.toLowHexDigit(PLAYER + direction) + ".png",
@@ -115,11 +124,10 @@ final class JourneyMapPresentation {
             int offset = FRAME_PREFIX.length() + index * TILE_TOKEN_LENGTH;
             int x = index % width * size;
             int y = index / width * size;
-            String terrain = "'" + TEXTURES + "terrain_' + " + character(bindingName, offset)
-                    + " + '_' + " + character(bindingName, offset + 1);
-            String marker = "'" + TEXTURES + "marker_' + " + character(bindingName, offset + 2);
-            controls.add(image("terrain_" + index, bindingName, terrain, x, y, size, 0));
-            controls.add(image("marker_" + index, bindingName, marker, x, y, size, 1));
+            // 目印と同様に、選択する画像名は動的な一文字だけで決める。
+            controls.add(image("terrain_low_" + index, bindingName, "terrain_low_", offset, x, y, size, 0));
+            controls.add(image("terrain_high_" + index, bindingName, "terrain_high_", offset + 1, x, y, size, 1));
+            controls.add(image("marker_" + index, bindingName, "marker_", offset + 2, x, y, size, 2));
         }
         canvas.add("controls", controls);
         var caption = ui.getAsJsonObject("modbridge_journeymap_caption");
@@ -133,7 +141,8 @@ final class JourneyMapPresentation {
         zip.closeEntry();
     }
 
-    private static JsonObject image(String name, String source, String asset, int x, int y, int size, int layer) {
+    private static JsonObject image(String name, String source, String asset, int tokenOffset,
+            int x, int y, int size, int layer) {
         var image = new JsonObject();
         image.addProperty("type", "image");
         image.addProperty("texture", "#texture");
@@ -153,7 +162,7 @@ final class JourneyMapPresentation {
         var select = new JsonObject();
         select.addProperty("binding_type", "view");
         select.addProperty("binding_condition", "always_when_visible");
-        select.addProperty("source_property_name", "(" + asset + ")");
+        select.addProperty("source_property_name", "('" + TEXTURES + asset + "' + " + character(source, tokenOffset) + ")");
         select.addProperty("target_property_name", "#texture");
         var bindings = new JsonArray();
         bindings.add(capture);
@@ -164,12 +173,8 @@ final class JourneyMapPresentation {
         return control;
     }
 
-    private static char terrainRow(int color) {
-        return (char) ('a' + (color >>> 4));
-    }
-
-    private static char terrainColumn(int color) {
-        return (char) ('a' + (color & 15));
+    private static char terrainToken(int color) {
+        return Character.forDigit(color % PALETTE_BANK_SIZE, PALETTE_BANK_SIZE);
     }
 
     private static String character(String source, int offset) {

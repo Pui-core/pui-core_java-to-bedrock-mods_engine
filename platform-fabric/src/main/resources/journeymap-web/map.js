@@ -54,6 +54,17 @@ function drawMarker(marker, x, y) {
     context.lineTo(-4.5, 0);
     context.closePath();
     context.fillStyle = "#ff98d2";
+  } else if (marker === 15) {
+    // 死亡地点: 赤いバツ印
+    context.moveTo(-4, -4);
+    context.lineTo(4, 4);
+    context.moveTo(4, -4);
+    context.lineTo(-4, 4);
+    context.lineWidth = 2.5;
+    context.strokeStyle = "#ff3b30";
+    context.stroke();
+    context.restore();
+    return;
   } else if (marker === 11) {
     context.rect(-3.5, -3.5, 7, 7);
     context.fillStyle = "#ffffff";

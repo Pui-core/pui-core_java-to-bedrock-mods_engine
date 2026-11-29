@@ -12,9 +12,9 @@ import net.minecraft.resources.Identifier;
 /** JourneyMap API 2.0 はサーバーの表示設定を公開していないため、6.0 の設定ファイルを参照する。 */
 record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boolean coordinates, boolean surfaceMap,
         boolean minimap, boolean playerRadar, boolean villagerRadar, boolean animalRadar, boolean mobRadar,
-        int radarDistance, int radarHeight, boolean deathPoints) {
+        int radarDistance, int radarHeight) {
     private static final JourneyMapRules DISABLED =
-            new JourneyMapRules(false, false, false, false, false, false, false, false, false, false, 0, 0, false);
+            new JourneyMapRules(false, false, false, false, false, false, false, false, false, false, 0, 0);
     // JourneyMap クライアントの既定と同じく、上下に離れた相手は地図に出さない。
     private static final int RADAR_HEIGHT_LIMIT = 16;
     private static final String PREFIX = "journeymap.server.";
@@ -51,8 +51,7 @@ record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boo
             return new JourneyMapRules(enabled, waypoints, waypoints && personal, enabled && coordinates, enabled && surface,
                     enabled && surface && mini, players, radar && radarFlag(effective, global, "villagerRadarEnabled"),
                     radar && radarFlag(effective, global, "animalRadarEnabled"),
-                    radar && radarFlag(effective, global, "mobRadarEnabled"), distance, height,
-                    waypoints && personal && flag(global, "allowDeathPoints", true));
+                    radar && radarFlag(effective, global, "mobRadarEnabled"), distance, height);
         } catch (IOException | JsonParseException | IllegalStateException failure) {
             ModBridgeFabric.LOG.warn("[modbridge] JourneyMap settings unavailable for {}", dimension, failure);
             return DISABLED;

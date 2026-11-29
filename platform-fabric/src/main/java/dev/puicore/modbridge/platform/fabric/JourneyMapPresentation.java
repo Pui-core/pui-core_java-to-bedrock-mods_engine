@@ -54,8 +54,9 @@ final class JourneyMapPresentation {
     static final int HOSTILE = 12;
     static final int ANIMAL = 13;
     static final int VILLAGER = 14;
+    static final int DEATH = 15;
     // ミニマップで重なったときに上に残す順。
-    private static final int[] STAMP_ORDER = {ANIMAL, VILLAGER, HOSTILE, OTHER_PLAYER, SHARED, PERSONAL};
+    private static final int[] STAMP_ORDER = {ANIMAL, VILLAGER, HOSTILE, OTHER_PLAYER, SHARED, DEATH, PERSONAL};
 
     private static final int IMAGE_SIZE = 16;
     private static final int HUD_TILE = 2;
@@ -77,7 +78,7 @@ final class JourneyMapPresentation {
     // 画像の番号。0 は透明、1 からが地図色×陰影、続いて目印。
     private static final int GRIDS = 4;
     private static final int FIRST_STAMP = 760;
-    private static final int FIRST_ARROW_STAMP = 820;
+    private static final int FIRST_ARROW_STAMP = 830;
     private static final String TEXTURES = "textures/modbridge/journeymap/";
     // 円の中心は自分のいるマスの中心、半径は UI 上の 41px。hud_screen.json の枠画像と合わせる。
     private static final int HUD_RADIUS = 41;
@@ -242,7 +243,7 @@ final class JourneyMapPresentation {
                         }
                     }
                 }
-                for (int kind = PERSONAL; kind <= VILLAGER; kind++) {
+                for (int kind = PERSONAL; kind <= DEATH; kind++) {
                     writeStamp(zip, FIRST_STAMP + (kind - PERSONAL) * 9, markShape(kind));
                 }
                 for (int direction = 0; direction < 8; direction++) {
@@ -298,6 +299,14 @@ final class JourneyMapPresentation {
             case OTHER_PLAYER -> canvas -> badge(canvas, 0x1c2530, 0xffffff);
             case HOSTILE -> canvas -> badge(canvas, 0x4a0d0d, 0xff3b30);
             case ANIMAL -> canvas -> badge(canvas, 0x1d3d12, 0x9dff4a);
+            case DEATH -> canvas -> {
+                // JourneyMap の死亡地点と同じく、赤いバツ印。
+                badge(canvas, 0x2a0b0b, 0x2a0b0b);
+                canvas.setColor(new Color(0xff3b30));
+                canvas.setStroke(new BasicStroke(3f));
+                canvas.drawLine(4, 4, 12, 12);
+                canvas.drawLine(12, 4, 4, 12);
+            };
             default -> canvas -> badge(canvas, 0x33204d, 0xc88cff);
         };
     }

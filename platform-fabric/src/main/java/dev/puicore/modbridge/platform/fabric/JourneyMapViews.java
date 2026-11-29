@@ -3,6 +3,7 @@ package dev.puicore.modbridge.platform.fabric;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.onResponse;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.tell;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.ANIMAL;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.DEATH;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HOSTILE;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_BARS;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_HEIGHT;
@@ -414,7 +415,7 @@ final class JourneyMapViews {
 
     private static void markWaypoint(Waypoint point, String dimension, Viewport viewport, int[] markers, int marker) {
         if (point.isEnabled() && point.showOnMap() && dimension.equals(point.getPrimaryDimension())) {
-            viewport.mark(markers, point.getX(), point.getZ(), marker);
+            viewport.mark(markers, point.getX(), point.getZ(), JourneyMapBedrock.isDeathPoint(point) ? DEATH : marker);
         }
     }
 

@@ -4,14 +4,14 @@
     "name": "ModBridge JourneyMap Display",
     "description": "Terrain and waypoint display for ModBridge",
     "uuid": "793fb556-1f58-45d7-8c21-ed34ae1e7ebd",
-    "version": [1, 5, 1],
+    "version": [1, 5, 2],
     "min_engine_version": [1, 21, 100]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "15fbaf20-8dc7-4535-b241-c8e9e64fdc7e",
-      "version": [1, 5, 1]
+      "version": [1, 5, 2]
     }
   ]
 }

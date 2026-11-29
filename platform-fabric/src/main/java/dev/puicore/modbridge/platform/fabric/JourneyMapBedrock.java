@@ -5,8 +5,6 @@ import static dev.puicore.modbridge.platform.fabric.JourneyMapServerPlugin.api;
 import static net.minecraft.commands.Commands.literal;
 
 import java.time.Duration;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -15,9 +13,7 @@ import java.util.function.Consumer;
 import journeymap.api.v2.common.waypoint.Waypoint;
 import journeymap.api.v2.common.waypoint.WaypointFactory;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,6 +26,8 @@ final class JourneyMapBedrock {
     private static final String COMMAND = "jmbe";
     private static final int PAGE_SIZE = 12;
     private static final int PERSONAL_LIMIT = 128;
+    private static final String DEATH_GROUP = "journeymap_death";
+    private static final String DEATH_NAME_KEY = "jm.waypoint.deathpoint";
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int HEIGHT_LIMIT = 4096;
     private static final long FORM_LIFETIME = Duration.ofMinutes(2).toNanos();
@@ -50,9 +48,6 @@ final class JourneyMapBedrock {
                             var connection = connection(player);
                             return connection == null ? 0 : JourneyMapViews.showMap(player, connection);
                         }))));
-        if (FabricLoader.getInstance().isModLoaded("fabric-entity-events-v1")) {
-            DeathPoints.install();
-        }
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.getPlayer();
             if (api() != null && connection(player) != null && rules(player).enabled()) {
@@ -124,32 +119,6 @@ final class JourneyMapBedrock {
         form.validResultHandler(onResponse(player, connection, response ->
                 tell(player, addWaypoint(player, response.asInput(0)))));
         connection.sendForm(form.build());
-    }
-
-    /**
-     * JourneyMap は死亡地点をクライアント側で登録する。統合版にはその処理がないので、サーバーで登録する。
-     * Fabric のエンティティイベントが無い構成でも読み込めるよう、別のクラスに分ける。
-     */
-    private static final class DeathPoints {
-        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
-
-        static void install() {
-            ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-                if (!(entity instanceof ServerPlayer player) || api() == null || connection(player) == null
-                        || !rules(player).deathPoints()) {
-                    return;
-                }
-                var owner = player.getUUID();
-                if (api().getWaypoints(owner).size() >= PERSONAL_LIMIT) {
-                    return;
-                }
-                Waypoint waypoint = WaypointFactory.createWaypoint(MOD_ID, player.blockPosition(),
-                        "Death " + LocalTime.now().format(TIME), player.level().dimension(), true);
-                waypoint.setColor(0xff0000);
-                api().addPlayerWaypoint(owner, waypoint);
-                tell(player, "死亡地点をウェイポイントに登録しました。");
-            });
-        }
     }
 
     static String addWaypoint(ServerPlayer player, String rawName) {
@@ -256,7 +225,7 @@ final class JourneyMapBedrock {
         }
         boolean coordinates = showsCoordinates(player, point);
         var form = CustomForm.builder().title("ウェイポイントを編集")
-                .input("名前（32文字まで）", "", editableName(point))
+                .input("名前（32文字まで）", "", DEATH_NAME_KEY.equals(point.getName()) ? "死亡地点" : editableName(point))
                 .toggle("地図に表示する", point.isEnabled() && point.showOnMap());
         if (coordinates) {
             form.input("X", "", String.valueOf(point.getX()))
@@ -347,8 +316,13 @@ final class JourneyMapBedrock {
         return valid ? name : null;
     }
 
+    /** JourneyMap が登録する死亡地点。名前は翻訳キーのまま保存され、本家はクライアント側で訳して表示する。 */
+    static boolean isDeathPoint(Waypoint point) {
+        return DEATH_GROUP.equals(point.getGroupId());
+    }
+
     private static String shortName(Waypoint point) {
-        String name = point.getName();
+        String name = DEATH_NAME_KEY.equals(point.getName()) ? "死亡地点" : point.getName();
         int length = Math.min(64, name.codePointCount(0, name.length()));
         return name.substring(0, name.offsetByCodePoints(0, length));
     }

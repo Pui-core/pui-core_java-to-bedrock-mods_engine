@@ -64,7 +64,7 @@ final class JourneyMapPresentation {
     private static final String BAND_BITS = "ACEG";
     private static final String INFO_HEADER = FRAME_PREFIX + "inf_";
     private static final String MAP_HEADER = FRAME_PREFIX + "map_";
-    // 上の情報欄の文字数。UI は向きの 1 桁に続くこの文字数を上に、残りを下に表示する。
+    // 上の情報欄の文字数。UI は印に続くこの文字数を上に、次の 1 桁を自分の向きに、残りを下に表示する。
     private static final int TIME_SLOT_LENGTH = 16;
     // Geyser はボスバー名の先頭に書式の初期化コード「§r」を足す。UI の '%.Ns' はバイト数で切るため、
     // ボスバー名を読む式は 3 バイト後ろへずらす。フォームの本文には付かない。hud_screen.json も同じ前提。
@@ -142,8 +142,9 @@ final class JourneyMapPresentation {
         }
         String clipped = time.length() > TIME_SLOT_LENGTH ? time.substring(0, TIME_SLOT_LENGTH) : time;
         int left = (TIME_SLOT_LENGTH - clipped.length()) / 2;
-        String info = INFO_HEADER + SYMBOLS.charAt(arrow & 15) + " ".repeat(left) + clipped
-                + " ".repeat(TIME_SLOT_LENGTH - clipped.length() - left) + position;
+        // 時刻は数字で始まるので、UI では印だけを取り除いて「§r」に続く文字列として読む。向きはその後ろに置く。
+        String info = INFO_HEADER + " ".repeat(left) + clipped
+                + " ".repeat(TIME_SLOT_LENGTH - clipped.length() - left) + SYMBOLS.charAt(arrow & 15) + position;
         bars[HUD_BANDS] = info.length() > 254 ? info.substring(0, 254) : info;
         return bars;
     }
@@ -164,8 +165,12 @@ final class JourneyMapPresentation {
         frame.append(imageName(image));
     }
 
+    /**
+     * 画像名の 2 文字。1 文字目は必ず英字にする。統合版の UI は数字だけの文字列を数値として扱い、
+     * 「04」が「4」になって画像名と合わなくなる。
+     */
     private static String imageName(int image) {
-        return "" + SYMBOLS.charAt(image / SYMBOLS.length()) + SYMBOLS.charAt(image % SYMBOLS.length());
+        return "" + SYMBOLS.charAt(10 + image / SYMBOLS.length()) + SYMBOLS.charAt(image % SYMBOLS.length());
     }
 
     /** マスの四隅がすべて円に入るときだけ描く。枠の外へはみ出すマスを出さない。 */

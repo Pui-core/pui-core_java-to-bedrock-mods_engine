@@ -166,7 +166,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "('textures/modbridge/journeymap/arrow_' + (('%.12s' * #bossName) - ('%.11s' * #bossName)))",
+              "source_property_name": "('textures/modbridge/journeymap/arrow_' + (('%.28s' * #bossName) - ('%.27s' * #bossName)))",
               "target_property_name": "#texture"
             }
           ]
@@ -223,7 +223,7 @@
                   },
                   {
                     "binding_type": "view",
-                    "source_property_name": "(('%.28s' * #bossName) - ('%.12s' * #bossName))",
+                    "source_property_name": "(('%.27s' * #bossName) - 'JM5_inf_')",
                     "target_property_name": "#info_text"
                   }
                 ]

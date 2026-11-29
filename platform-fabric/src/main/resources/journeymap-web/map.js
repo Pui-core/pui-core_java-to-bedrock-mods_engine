@@ -5,6 +5,8 @@ const status = document.querySelector("[role=status]");
 const context = canvas.getContext("2d");
 const cellSize = 10;
 
+window.addEventListener("hashchange", () => location.reload());
+
 function showStatus(message) {
   map.hidden = true;
   status.hidden = false;

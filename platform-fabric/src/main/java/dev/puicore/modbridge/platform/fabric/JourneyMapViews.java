@@ -5,6 +5,7 @@ import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.tell;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.ANIMAL;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HOSTILE;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_BANDS;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_BARS;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_HEIGHT;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_WIDTH;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.MAP_HEIGHT;
@@ -19,6 +20,7 @@ import static dev.puicore.modbridge.platform.fabric.JourneyMapTerrain.BLOCKS_PER
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -226,8 +228,40 @@ final class JourneyMapViews {
                 continue;
             }
             var frame = render(player, terrain, rules, centered(player, HUD_WIDTH, HUD_HEIGHT));
-            map.show(player, JourneyMapPresentation.encodeHud(frame.colors(), frame.markers()));
+            String[] bars = Arrays.copyOf(JourneyMapPresentation.encodeHud(frame.colors(), frame.markers()), HUD_BARS);
+            bars[HUD_BANDS] = JourneyMapPresentation.encodeInfo(timeText(player), positionText(player, rules));
+            map.show(player, bars);
         }
+    }
+
+    /** JourneyMap の情報欄と同じ書式。例: 05:01 Daytime */
+    private static String timeText(ServerPlayer player) {
+        long ticks = Math.floorMod(player.level().getDefaultClockTime(), 24000L);
+        long hour = (ticks / 1000 + 6) % 24;
+        long minute = ticks % 1000 * 60 / 1000;
+        return String.format("%02d:%02d %s", hour, minute, ticks < 12000 ? "Daytime" : "Nighttime");
+    }
+
+    /** 例: x: 84, z: 121, y: 74 (4) の下にバイオーム名。座標を隠す設定ではバイオーム名だけ。 */
+    private static String positionText(ServerPlayer player, JourneyMapRules rules) {
+        var position = player.blockPosition();
+        String biome = player.level().getBiome(position).unwrapKey()
+                .map(key -> titleCase(key.identifier().getPath())).orElse("");
+        if (!rules.coordinates()) {
+            return biome;
+        }
+        return "x: " + position.getX() + ", z: " + position.getZ() + ", y: " + position.getY()
+                + " (" + (position.getY() >> 4) + ")\n" + biome;
+    }
+
+    private static String titleCase(String path) {
+        var name = new StringBuilder(path.length());
+        for (String word : path.split("_")) {
+            if (word.isEmpty()) continue;
+            if (!name.isEmpty()) name.append(' ');
+            name.append(Character.toUpperCase(word.charAt(0))).append(word, 1, word.length());
+        }
+        return name.toString();
     }
 
     static int showMap(ServerPlayer player, GeyserConnection connection) {
@@ -378,9 +412,9 @@ final class JourneyMapViews {
 
     private static final class MiniMap {
         private boolean enabled = true;
-        // 帯ごとに 1 本。上の帯から順に作り、統合版のボスバーの並びを帯の順にそろえる。
+        // 地図の帯ごとに 1 本と、情報欄の 1 本。上の帯から順に作り、統合版のボスバーの並びをそろえる。
         private ServerBossEvent[] overlays;
-        private final String[] texts = new String[HUD_BANDS];
+        private final String[] texts = new String[HUD_BARS];
         private ServerPlayer owner;
         private ServerLevel level;
         private ServerLevel scannedLevel;
@@ -390,8 +424,8 @@ final class JourneyMapViews {
                 hide();
             }
             if (overlays == null) {
-                overlays = new ServerBossEvent[HUD_BANDS];
-                for (int band = 0; band < HUD_BANDS; band++) {
+                overlays = new ServerBossEvent[HUD_BARS];
+                for (int band = 0; band < HUD_BARS; band++) {
                     overlays[band] = new ServerBossEvent(UUID.randomUUID(), Component.literal(next[band]),
                             BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS);
                     overlays[band].setProgress(0);
@@ -400,13 +434,13 @@ final class JourneyMapViews {
                 owner = player;
                 level = player.level();
             } else {
-                for (int band = 0; band < HUD_BANDS; band++) {
+                for (int band = 0; band < HUD_BARS; band++) {
                     if (!next[band].equals(texts[band])) {
                         overlays[band].setName(Component.literal(next[band]));
                     }
                 }
             }
-            System.arraycopy(next, 0, texts, 0, HUD_BANDS);
+            System.arraycopy(next, 0, texts, 0, HUD_BARS);
         }
 
         void hide() {

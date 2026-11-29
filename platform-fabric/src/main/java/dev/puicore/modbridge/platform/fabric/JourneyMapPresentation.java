@@ -4,8 +4,12 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,12 +30,19 @@ final class JourneyMapPresentation {
     /** 地図データの印。標準のボスバーとフォームから地図用の文字列を見分ける。 */
     static final String FRAME_PREFIX = "PMBJM5";
     static final String MAP_TITLE = "JourneyMap 地図";
-    // 固定 Geyser はボスバー名を 256 文字に制限する。1 本に 23×5 マスを 2 桁ずつ載せると、
-    // 接頭辞・詰め物・向きの 1 桁を合わせて 242 文字。4 本を縦に並べて 23×20 マスにする。
-    static final int HUD_WIDTH = 23;
+    // 固定 Geyser はボスバー名を 256 文字に制限する。1 本に 21×5 マスを 2 桁ずつ載せると、
+    // 接頭辞・詰め物・向きの 1 桁を合わせて 222 文字。4 本を縦に並べて 21×20 マスにし、円形に切り抜く。
+    static final int HUD_WIDTH = 21;
     static final int HUD_BAND_ROWS = 5;
     static final int HUD_BANDS = 4;
     static final int HUD_HEIGHT = HUD_BAND_ROWS * HUD_BANDS;
+    /** 地図の帯に続く、時刻・座標・バイオームの表示用の 1 本。 */
+    static final int HUD_BARS = HUD_BANDS + 1;
+    // 上の情報欄の文字数。UI は接頭辞に続くこの文字数を上に、残りを下に表示する。
+    private static final int TIME_SLOT_LENGTH = 16;
+    // 円の中心は自分の矢印（中央マスの中心）、半径は UI 上の 40px。hud_screen.json の枠画像と合わせる。
+    private static final int HUD_RADIUS = 40;
+    private static final int FRAME_IMAGE_SIZE = 672;
     static final int MAP_WIDTH = 19;
     static final int MAP_HEIGHT = 15;
     /** 目印の番号。1〜8 は自分の向き（北から45度刻み）。 */
@@ -90,11 +101,30 @@ final class JourneyMapPresentation {
             // 自分の矢印は中央のマスに固定し、向きだけをマスの直前の 1 桁で送る。
             frame.append(center / perBand == band ? arrow(markers[center]) : '0');
             for (int index = band * perBand; index < (band + 1) * perBand; index++) {
-                appendTile(frame, colors[index], markers[index]);
+                boolean inside = insideCircle(index % HUD_WIDTH, index / HUD_WIDTH);
+                appendTile(frame, inside ? colors[index] : 0, inside ? markers[index] : 0);
             }
             bands[band] = frame.toString();
         }
         return bands;
+    }
+
+    /** マスの四隅がすべて円に入るときだけ描く。枠の外へはみ出すマスを出さない。 */
+    private static boolean insideCircle(int column, int row) {
+        double centerX = (HUD_WIDTH / 2 + 0.5) * HUD_TILE;
+        double centerY = (HUD_HEIGHT / 2 + 0.5) * HUD_TILE;
+        double x = Math.max(Math.abs(column * HUD_TILE - centerX), Math.abs((column + 1) * HUD_TILE - centerX));
+        double y = Math.max(Math.abs(row * HUD_TILE - centerY), Math.abs((row + 1) * HUD_TILE - centerY));
+        return x * x + y * y <= HUD_RADIUS * HUD_RADIUS;
+    }
+
+    /** 上の情報欄（時刻）と下の情報欄（座標・バイオーム）を 1 本のボスバー名にまとめる。 */
+    static String encodeInfo(String time, String position) {
+        String clipped = time.length() > TIME_SLOT_LENGTH ? time.substring(0, TIME_SLOT_LENGTH) : time;
+        int left = (TIME_SLOT_LENGTH - clipped.length()) / 2;
+        String slot = " ".repeat(left) + clipped + " ".repeat(TIME_SLOT_LENGTH - clipped.length() - left);
+        String text = FRAME_PREFIX + (char) ('a' + HUD_BANDS) + "_" + slot + position;
+        return text.length() > 256 ? text.substring(0, 256) : text;
     }
 
     static String encodeMap(int[] colors, int[] markers) {
@@ -141,7 +171,9 @@ final class JourneyMapPresentation {
                 zip.closeEntry();
                 writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_BAND_ROWS, HUD_TILE, false);
                 writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, MAP_TILE, true);
-                writePng(zip, "textures/modbridge/journeymap_background.png", draw(canvas -> fill(canvas, 0x121c24)));
+                writePng(zip, "textures/modbridge/journeymap_label.png", draw(canvas -> fill(canvas, 0x101828)));
+                writePng(zip, "textures/modbridge/journeymap_disc.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::disc));
+                writePng(zip, "textures/modbridge/journeymap_ring.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::ring));
                 var transparent = draw(canvas -> {});
                 writePng(zip, TEXTURES + "base_0.png", transparent);
                 writePng(zip, TEXTURES + "over_0.png", transparent);
@@ -309,9 +341,15 @@ final class JourneyMapPresentation {
     }
 
     private static BufferedImage draw(Consumer<Graphics2D> draw) {
-        var image = new BufferedImage(IMAGE_SIZE, IMAGE_SIZE, BufferedImage.TYPE_INT_ARGB);
+        return draw(IMAGE_SIZE, draw);
+    }
+
+    private static BufferedImage draw(int size, Consumer<Graphics2D> draw) {
+        var image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         var canvas = image.createGraphics();
         try {
+            canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    size == IMAGE_SIZE ? RenderingHints.VALUE_ANTIALIAS_OFF : RenderingHints.VALUE_ANTIALIAS_ON);
             draw.accept(canvas);
         } finally {
             canvas.dispose();
@@ -322,6 +360,39 @@ final class JourneyMapPresentation {
     private static void fill(Graphics2D canvas, int rgb) {
         canvas.setColor(new Color(rgb));
         canvas.fillRect(0, 0, IMAGE_SIZE, IMAGE_SIZE);
+    }
+
+    // 枠の画像は UI の 84×84px に引き伸ばされる。中心は画像の中心、円の半径は UI 上の 40px。
+    private static final double FRAME_SCALE = FRAME_IMAGE_SIZE / 84.0;
+
+    private static void disc(Graphics2D canvas) {
+        double radius = HUD_RADIUS * FRAME_SCALE;
+        canvas.setColor(new Color(0x12, 0x1c, 0x24, 224));
+        canvas.fill(new Ellipse2D.Double(FRAME_IMAGE_SIZE / 2.0 - radius, FRAME_IMAGE_SIZE / 2.0 - radius,
+                radius * 2, radius * 2));
+    }
+
+    /** JourneyMap の円形ミニマップと同じ、青い縁・十字の線・四方の印。 */
+    private static void ring(Graphics2D canvas) {
+        double center = FRAME_IMAGE_SIZE / 2.0;
+        double radius = HUD_RADIUS * FRAME_SCALE;
+        canvas.setColor(new Color(255, 255, 255, 56));
+        canvas.setStroke(new BasicStroke(2f));
+        canvas.draw(new Line2D.Double(center - radius, center, center + radius, center));
+        canvas.draw(new Line2D.Double(center, center - radius, center, center + radius));
+        canvas.setColor(new Color(0x23, 0x2c, 0x9a));
+        canvas.setStroke(new BasicStroke((float) (1.6 * FRAME_SCALE)));
+        canvas.draw(new Ellipse2D.Double(center - radius, center - radius, radius * 2, radius * 2));
+        double mark = 2.4 * FRAME_SCALE;
+        for (int side = 0; side < 4; side++) {
+            double x = center + Math.sin(side * Math.PI / 2) * radius;
+            double y = center - Math.cos(side * Math.PI / 2) * radius;
+            canvas.setColor(new Color(0x16, 0x1c, 0x66));
+            canvas.fill(new Ellipse2D.Double(x - mark, y - mark, mark * 2, mark * 2));
+            // 北だけ明るくして、上が北だと分かるようにする。
+            canvas.setColor(side == 0 ? new Color(0xff, 0xff, 0xff) : new Color(0x9a, 0xa4, 0xe8));
+            canvas.fill(new Ellipse2D.Double(x - mark / 2, y - mark / 2, mark, mark));
+        }
     }
 
     private static void dot(Graphics2D canvas, int edge, int fill) {

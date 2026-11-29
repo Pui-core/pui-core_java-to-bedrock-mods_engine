@@ -21,6 +21,10 @@ final class JourneyMapTerrain extends SavedData {
     static final int BLOCKS_PER_PIXEL = 4;
     private static final int CELLS_PER_CHUNK = 16 / BLOCKS_PER_PIXEL;
     private static final int TILE_SIZE = CELLS_PER_CHUNK * CELLS_PER_CHUNK;
+    /** 陰影。1 マスの下位 6 ビットが地図色、上位 2 ビットが北隣との高低差。 */
+    static final int SHADE_FLAT = 0;
+    static final int SHADE_DARK = 1;
+    static final int SHADE_LIGHT = 2;
     private static final Codec<Tile> TILE_CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.LONG.fieldOf("chunk").forGetter(Tile::key),
             Codec.BYTE_BUFFER.fieldOf("colors").forGetter(tile -> ByteBuffer.wrap(tile.colors()))
@@ -51,11 +55,20 @@ final class JourneyMapTerrain extends SavedData {
                 if (chunk == null) {
                     continue;
                 }
+                // 地図アイテムと同じく、北隣より高い面を明るく、低い面を暗くする。
+                var north = level.getChunkSource().getChunkNow(x, z - 1);
                 byte[] colors = new byte[TILE_SIZE];
                 for (int index = 0; index < colors.length; index++) {
                     int localX = sampleCoordinate(index % CELLS_PER_CHUNK);
                     int localZ = sampleCoordinate(index / CELLS_PER_CHUNK);
                     int height = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, localX, localZ);
+                    int northZ = localZ - BLOCKS_PER_PIXEL;
+                    int shade = SHADE_FLAT;
+                    if (northZ >= 0 || north != null) {
+                        int northHeight = northZ >= 0 ? chunk.getHeight(Heightmap.Types.WORLD_SURFACE, localX, northZ)
+                                : north.getHeight(Heightmap.Types.WORLD_SURFACE, localX, northZ + 16);
+                        shade = height > northHeight ? SHADE_LIGHT : height < northHeight ? SHADE_DARK : SHADE_FLAT;
+                    }
                     cursor.set((x << 4) + localX, height, (z << 4) + localZ);
                     MapColor color = MapColor.NONE;
                     for (int depth = 0; depth < 6 && cursor.getY() >= level.getMinY(); depth++) {
@@ -65,7 +78,8 @@ final class JourneyMapTerrain extends SavedData {
                         }
                         cursor.move(0, -1, 0);
                     }
-                    colors[index] = (byte) color.id;
+                    // 水面は高さが一定なので陰影を付けない。
+                    colors[index] = (byte) (color == MapColor.WATER ? color.id : shade << 6 | color.id);
                 }
                 if (!Arrays.equals(tiles.get(key), colors)) {
                     tiles.put(key, colors);
@@ -82,8 +96,16 @@ final class JourneyMapTerrain extends SavedData {
         }
         int localX = (x & 15) / BLOCKS_PER_PIXEL;
         int localZ = (z & 15) / BLOCKS_PER_PIXEL;
-        int color = Byte.toUnsignedInt(tile[localZ * CELLS_PER_CHUNK + localX]);
-        return color < 64 ? color : 0;
+        return tile[localZ * CELLS_PER_CHUNK + localX] & 63;
+    }
+
+    int shadeAt(int x, int z) {
+        byte[] tile = tiles.get(key(x >> 4, z >> 4));
+        if (tile == null) {
+            return SHADE_FLAT;
+        }
+        int shade = Byte.toUnsignedInt(tile[((z & 15) / BLOCKS_PER_PIXEL) * CELLS_PER_CHUNK + (x & 15) / BLOCKS_PER_PIXEL]) >> 6;
+        return shade > SHADE_LIGHT ? SHADE_FLAT : shade;
     }
 
     private static int sampleCoordinate(int cell) {

@@ -89,6 +89,14 @@ final class JourneyMapPresentation {
         return color == 0 ? 0x182128 : MapColor.byId(color).col;
     }
 
+    /** 地図アイテムと同じ明るさの段階。平らな面 220/255、暗い面 180/255、明るい面はそのまま。 */
+    static int shadedRgb(int color, int shade) {
+        int rgb = terrainRgb(color);
+        int level = color == 0 || shade == JourneyMapTerrain.SHADE_LIGHT ? 255
+                : shade == JourneyMapTerrain.SHADE_DARK ? 180 : 220;
+        return ((rgb >> 16 & 255) * level / 255) << 16 | ((rgb >> 8 & 255) * level / 255) << 8 | (rgb & 255) * level / 255;
+    }
+
     /** ミニマップをボスバー 1 本ずつの文字列に分ける。 */
     static String[] encodeHud(int[] colors, int[] markers) {
         int perBand = HUD_WIDTH * HUD_BAND_ROWS;

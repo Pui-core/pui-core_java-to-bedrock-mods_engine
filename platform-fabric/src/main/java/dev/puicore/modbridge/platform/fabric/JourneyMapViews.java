@@ -315,12 +315,14 @@ final class JourneyMapViews {
 
     private static Frame render(ServerPlayer player, JourneyMapTerrain terrain, JourneyMapRules rules, Viewport viewport) {
         int[] colors = new int[viewport.width() * viewport.height()];
+        int[] shades = new int[colors.length];
         int[] markers = new int[colors.length];
         for (int row = 0; row < viewport.height(); row++) {
             int z = viewport.z() + (row - viewport.height() / 2) * viewport.scale();
             for (int column = 0; column < viewport.width(); column++) {
                 int x = viewport.x() + (column - viewport.width() / 2) * viewport.scale();
                 colors[row * viewport.width() + column] = terrain.colorAt(x, z);
+                shades[row * viewport.width() + column] = terrain.shadeAt(x, z);
             }
         }
         markEntities(player, rules, viewport, markers);
@@ -337,7 +339,7 @@ final class JourneyMapViews {
         }
         int angle = Math.floorMod(Math.round((player.getYRot() + 180f) / 45f), 8);
         viewport.mark(markers, player.getBlockX(), player.getBlockZ(), PLAYER + angle);
-        return new Frame(viewport.width(), colors, markers);
+        return new Frame(viewport.width(), colors, shades, markers);
     }
 
     /** 周囲のモブと他プレイヤーを置く。同じマスでは後に置いた種類が残る。 */
@@ -387,7 +389,7 @@ final class JourneyMapViews {
         }
     }
 
-    record Frame(int width, int[] colors, int[] markers) {}
+    record Frame(int width, int[] colors, int[] shades, int[] markers) {}
 
     private record Viewport(int x, int z, int scale, int width, int height) {
         Viewport pan(int dx, int dz) {

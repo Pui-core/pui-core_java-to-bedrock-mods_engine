@@ -47,7 +47,8 @@ final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
     private static final int HUD_BLOCKS_PER_TILE = 6;
     private static final int COORDINATE_LIMIT = 29_999_984;
-    private static final int UPDATE_TICKS = 20;
+    private static final int VIEW_UPDATE_TICKS = 5;
+    private static final int TERRAIN_UPDATE_TICKS = 20;
     private static final Map<UUID, MiniMap> minimaps = new HashMap<>();
     private static final Map<Identifier, JourneyMapRules> rulesByDimension = new HashMap<>();
     private static final Set<GeyserConnection> packRecipients =
@@ -137,12 +138,13 @@ final class JourneyMapViews {
         if (displayPack == null || api() == null) {
             return;
         }
-        int phase = Math.floorMod(server.getTickCount(), UPDATE_TICKS);
-        if (phase == 0) {
+        int terrainPhase = Math.floorMod(server.getTickCount(), TERRAIN_UPDATE_TICKS);
+        if (terrainPhase == 0) {
             rulesByDimension.clear();
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (Math.floorMod(player.getUUID().hashCode(), UPDATE_TICKS) != phase) {
+            int playerPhase = Math.floorMod(player.getUUID().hashCode(), TERRAIN_UPDATE_TICKS);
+            if (playerPhase % VIEW_UPDATE_TICKS != terrainPhase % VIEW_UPDATE_TICKS) {
                 continue;
             }
             if (!hasDisplayPack(JourneyMapBedrock.connection(player))) {
@@ -158,7 +160,10 @@ final class JourneyMapViews {
                 continue;
             }
             JourneyMapTerrain terrain = JourneyMapTerrain.forPlayer(player);
-            terrain.explore(player);
+            if (playerPhase == terrainPhase || map.scannedLevel != player.level()) {
+                terrain.explore(player);
+                map.scannedLevel = player.level();
+            }
             if (!rules.minimap() || !map.enabled) {
                 map.hide();
                 continue;
@@ -275,6 +280,7 @@ final class JourneyMapViews {
         private ServerBossEvent overlay;
         private ServerPlayer owner;
         private ServerLevel level;
+        private ServerLevel scannedLevel;
         private String text;
 
         void show(ServerPlayer player, String next) {

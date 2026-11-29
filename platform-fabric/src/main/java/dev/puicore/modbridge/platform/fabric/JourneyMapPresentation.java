@@ -24,7 +24,7 @@ import net.minecraft.world.level.material.MapColor;
 
 /** 探索タイルから Bedrock の画像コントロールが読む色と目印の PNG を用意する。 */
 final class JourneyMapPresentation {
-    static final String FRAME_PREFIX = "PMBJM2_";
+    static final String FRAME_PREFIX = "PMBJM3_";
     static final String MAP_TITLE = "JourneyMap 地図";
     // 固定 Geyser はボスバー名を 256 文字に制限する。9×9×3 桁と接頭辞で 250 文字。
     static final int HUD_WIDTH = 9;
@@ -44,7 +44,8 @@ final class JourneyMapPresentation {
         var frame = new StringBuilder(FRAME_PREFIX.length() + colors.length * TILE_TOKEN_LENGTH);
         frame.append(FRAME_PREFIX);
         for (int index = 0; index < colors.length; index++) {
-            HEX.toHexDigits(frame, (byte) colors[index]);
+            frame.append(terrainRow(colors[index]));
+            frame.append(terrainColumn(colors[index]));
             frame.append(HEX.toLowHexDigit(markers[index]));
         }
         return frame.toString();
@@ -66,7 +67,7 @@ final class JourneyMapPresentation {
                 writePng(zip, "textures/modbridge/journeymap_background.png", draw(canvas -> fill(canvas, 0x121c24)));
                 for (int color = 0; color < 64; color++) {
                     int rgb = color == 0 ? 0x182128 : MapColor.byId(color).col;
-                    writePng(zip, TEXTURES + "terrain_" + HEX.toHexDigits((byte) color) + ".png",
+                    writePng(zip, TEXTURES + "terrain_" + terrainRow(color) + "_" + terrainColumn(color) + ".png",
                             draw(canvas -> fill(canvas, rgb)));
                 }
                 writePng(zip, TEXTURES + "marker_0.png", draw(canvas -> {}));
@@ -110,8 +111,11 @@ final class JourneyMapPresentation {
             int offset = FRAME_PREFIX.length() + index * TILE_TOKEN_LENGTH;
             int x = index % width * size;
             int y = index / width * size;
-            controls.add(image("terrain_" + index, bindingName, "terrain_", offset, 2, x, y, size, 0));
-            controls.add(image("marker_" + index, bindingName, "marker_", offset + 2, 1, x, y, size, 1));
+            String terrain = "'" + TEXTURES + "terrain_' + " + character(bindingName, offset)
+                    + " + '_' + " + character(bindingName, offset + 1);
+            String marker = "'" + TEXTURES + "marker_' + " + character(bindingName, offset + 2);
+            controls.add(image("terrain_" + index, bindingName, terrain, x, y, size, 0));
+            controls.add(image("marker_" + index, bindingName, marker, x, y, size, 1));
         }
         canvas.add("controls", controls);
         var caption = ui.getAsJsonObject("modbridge_journeymap_caption");
@@ -125,8 +129,7 @@ final class JourneyMapPresentation {
         zip.closeEntry();
     }
 
-    private static JsonObject image(String name, String source, String asset, int offset, int length,
-            int x, int y, int size, int layer) {
+    private static JsonObject image(String name, String source, String asset, int x, int y, int size, int layer) {
         var image = new JsonObject();
         image.addProperty("type", "image");
         image.addProperty("texture", "#texture");
@@ -146,9 +149,7 @@ final class JourneyMapPresentation {
         var select = new JsonObject();
         select.addProperty("binding_type", "view");
         select.addProperty("binding_condition", "always_when_visible");
-        // 接頭辞を含む二つの切り出しを引くと、同じ色のマスが続いても指定の位置だけが残る。
-        select.addProperty("source_property_name", "('" + TEXTURES + asset + "' + ("
-                + prefix(source, offset + length) + " - " + prefix(source, offset) + "))");
+        select.addProperty("source_property_name", "(" + asset + ")");
         select.addProperty("target_property_name", "#texture");
         var bindings = new JsonArray();
         bindings.add(capture);
@@ -157,6 +158,19 @@ final class JourneyMapPresentation {
         var control = new JsonObject();
         control.add(name, image);
         return control;
+    }
+
+    private static char terrainRow(int color) {
+        return (char) ('a' + (color >>> 4));
+    }
+
+    private static char terrainColumn(int color) {
+        return (char) ('a' + (color & 15));
+    }
+
+    private static String character(String source, int offset) {
+        // 接頭辞を含む隣り合う二つの切り出しを引いて、指定位置の一文字を得る。
+        return "(" + prefix(source, offset + 1) + " - " + prefix(source, offset) + ")";
     }
 
     private static String prefix(String source, int length) {

@@ -15,7 +15,7 @@
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM2_') = #bossName))",
+        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM3_') = #bossName))",
         "target_property_name": "#visible"
       }
     ]
@@ -26,10 +26,10 @@
     "grid_item_template": "hud.modbridge_journeymap_row",
     "grid_fill_direction": "vertical",
     "collection_name": "boss_bars",
-    "anchor_from": "top_right",
-    "anchor_to": "top_right",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
     "size": [71, 12],
-    "offset": [-10, 12],
+    "offset": [10, 68],
     "layer": 22,
     "bindings": [
       { "binding_name": "(not #on_new_death_screen)", "binding_name_override": "#visible" }
@@ -42,7 +42,7 @@
       { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#bossName - 'PMBJM2_') = #bossName))",
+        "source_property_name": "(not ((#bossName - 'PMBJM3_') = #bossName))",
         "target_property_name": "#visible"
       }
     ],
@@ -53,8 +53,8 @@
           "texture": "textures/modbridge/journeymap_background",
           "alpha": 0.88,
           "size": [71, 71],
-          "anchor_from": "top_right",
-          "anchor_to": "top_right"
+          "anchor_from": "top_left",
+          "anchor_to": "top_left"
         }
       },
       { "map_tiles@hud.modbridge_journeymap_canvas": {} }

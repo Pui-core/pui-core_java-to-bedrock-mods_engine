@@ -47,9 +47,6 @@ final class JourneyMapTerrain extends SavedData {
         for (int z = centerZ - 2; z <= centerZ + 2; z++) {
             for (int x = centerX - 2; x <= centerX + 2; x++) {
                 long key = key(x, z);
-                if (tiles.containsKey(key) && (x != centerX || z != centerZ)) {
-                    continue;
-                }
                 var chunk = level.getChunkSource().getChunkNow(x, z);
                 if (chunk == null) {
                     continue;

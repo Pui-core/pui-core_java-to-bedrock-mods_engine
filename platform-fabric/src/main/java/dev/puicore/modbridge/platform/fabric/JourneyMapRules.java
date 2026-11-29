@@ -10,8 +10,10 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 
 /** JourneyMap API 2.0 はサーバーの表示設定を公開していないため、6.0 の設定ファイルを参照する。 */
-record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boolean coordinates, boolean surfaceMap, boolean minimap) {
-    private static final JourneyMapRules DISABLED = new JourneyMapRules(false, false, false, false, false, false);
+record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boolean coordinates, boolean surfaceMap,
+        boolean minimap, boolean playerRadar, boolean villagerRadar, boolean animalRadar, boolean mobRadar) {
+    private static final JourneyMapRules DISABLED =
+            new JourneyMapRules(false, false, false, false, false, false, false, false, false, false);
     private static final String PREFIX = "journeymap.server.";
     private static final String SUFFIX = ".config";
 
@@ -34,12 +36,22 @@ record JourneyMapRules(boolean enabled, boolean waypoints, boolean personal, boo
             // 統合版の地形表示は JourneyMap が全員に地表マッピングを許可する範囲に絞る。
             boolean surface = "ALL".equals(value(effective, "surfaceMapping", value(global, "surfaceMapping", "ALL")));
             boolean mini = flag(effective, "minimapEnabled", flag(global, "minimapEnabled", true));
+            // レーダーも全員に許可された範囲に絞る。OP を隠す設定では、OP を見分けずに他プレイヤーの表示をやめる。
+            boolean radar = enabled && "ALL".equals(value(effective, "radarEnabled", value(global, "radarEnabled", "ALL")));
+            boolean players = radar && radarFlag(effective, global, "playerRadarEnabled")
+                    && !flag(global, "hideOps", false);
             return new JourneyMapRules(enabled, waypoints, waypoints && personal, enabled && coordinates, enabled && surface,
-                    enabled && surface && mini);
+                    enabled && surface && mini, players, radar && radarFlag(effective, global, "villagerRadarEnabled"),
+                    radar && radarFlag(effective, global, "animalRadarEnabled"),
+                    radar && radarFlag(effective, global, "mobRadarEnabled"));
         } catch (IOException | JsonParseException | IllegalStateException failure) {
             ModBridgeFabric.LOG.warn("[modbridge] JourneyMap settings unavailable for {}", dimension, failure);
             return DISABLED;
         }
+    }
+
+    private static boolean radarFlag(JsonObject effective, JsonObject global, String key) {
+        return flag(effective, key, flag(global, key, true));
     }
 
     private static JsonObject readIfPresent(Path file) throws IOException {

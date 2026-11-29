@@ -5,17 +5,29 @@
       {
         "array_name": "controls",
         "operation": "insert_back",
-        "value": [{ "journeymap_overlay@hud.modbridge_journeymap_overlay": {} }]
+        "value": [
+          {
+            "journeymap_overlay@hud.modbridge_journeymap_overlay": {}
+          }
+        ]
       }
     ]
   },
   "boss_health_panel": {
     "bindings": [
-      { "binding_name": "#bar_visible", "binding_type": "collection", "binding_collection_name": "boss_bars" },
-      { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
+      {
+        "binding_name": "#bar_visible",
+        "binding_type": "collection",
+        "binding_collection_name": "boss_bars"
+      },
+      {
+        "binding_name": "#bossName",
+        "binding_type": "collection",
+        "binding_collection_name": "boss_bars"
+      },
       {
         "binding_type": "view",
-        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM4_') = #bossName))",
+        "source_property_name": "(#bar_visible and ((#bossName - 'PMBJM5') = #bossName))",
         "target_property_name": "#visible"
       }
     ]
@@ -28,21 +40,37 @@
     "collection_name": "boss_bars",
     "anchor_from": "top_left",
     "anchor_to": "top_left",
-    "size": [71, 12],
-    "offset": [10, 68],
+    "size": [
+      100,
+      12
+    ],
+    "offset": [
+      10,
+      68
+    ],
     "layer": 22,
     "bindings": [
-      { "binding_name": "(not #on_new_death_screen)", "binding_name_override": "#visible" }
+      {
+        "binding_name": "(not #on_new_death_screen)",
+        "binding_name_override": "#visible"
+      }
     ]
   },
   "modbridge_journeymap_row": {
     "type": "panel",
-    "size": [71, 1],
+    "size": [
+      100,
+      1
+    ],
     "bindings": [
-      { "binding_name": "#bossName", "binding_type": "collection", "binding_collection_name": "boss_bars" },
+      {
+        "binding_name": "#bossName",
+        "binding_type": "collection",
+        "binding_collection_name": "boss_bars"
+      },
       {
         "binding_type": "view",
-        "source_property_name": "(not ((#bossName - 'PMBJM4_') = #bossName))",
+        "source_property_name": "(not ((#bossName - 'PMBJM5') = #bossName))",
         "target_property_name": "#visible"
       }
     ],
@@ -52,19 +80,117 @@
           "type": "image",
           "texture": "textures/modbridge/journeymap_background",
           "alpha": 0.88,
-          "size": [71, 71],
+          "size": [
+            100,
+            88
+          ],
           "anchor_from": "top_left",
-          "anchor_to": "top_left"
+          "anchor_to": "top_left",
+          "bindings": [
+            {
+              "binding_name": "#bossName",
+              "binding_type": "collection",
+              "binding_collection_name": "boss_bars"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not ((#bossName - 'PMBJM5a_') = #bossName))",
+              "target_property_name": "#visible"
+            }
+          ]
         }
       },
-      { "map_tiles@hud.modbridge_journeymap_canvas": {} }
+      {
+        "map_band@hud.modbridge_journeymap_band": {}
+      }
+    ]
+  },
+  "modbridge_journeymap_band": {
+    "type": "stack_panel",
+    "orientation": "vertical",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "size": [
+      92,
+      80
+    ],
+    "offset": [
+      4,
+      4
+    ],
+    "layer": 2,
+    "controls": [
+      {
+        "above_second_band": {
+          "type": "panel",
+          "size": [
+            92,
+            19
+          ],
+          "bindings": [
+            {
+              "binding_name": "#bossName",
+              "binding_type": "collection",
+              "binding_collection_name": "boss_bars"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not ((#bossName - 'PMBJM5b_') = #bossName) or not ((#bossName - 'PMBJM5c_') = #bossName) or not ((#bossName - 'PMBJM5d_') = #bossName))",
+              "target_property_name": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "above_third_band": {
+          "type": "panel",
+          "size": [
+            92,
+            19
+          ],
+          "bindings": [
+            {
+              "binding_name": "#bossName",
+              "binding_type": "collection",
+              "binding_collection_name": "boss_bars"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not ((#bossName - 'PMBJM5c_') = #bossName) or not ((#bossName - 'PMBJM5d_') = #bossName))",
+              "target_property_name": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "above_fourth_band": {
+          "type": "panel",
+          "size": [
+            92,
+            19
+          ],
+          "bindings": [
+            {
+              "binding_name": "#bossName",
+              "binding_type": "collection",
+              "binding_collection_name": "boss_bars"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not ((#bossName - 'PMBJM5d_') = #bossName))",
+              "target_property_name": "#visible"
+            }
+          ]
+        }
+      },
+      {
+        "map_tiles@hud.modbridge_journeymap_canvas": {}
+      }
     ]
   },
   "modbridge_journeymap_canvas": {
     "type": "panel",
     "anchor_from": "top_left",
-    "anchor_to": "top_left",
-    "offset": [4, 4],
-    "layer": 2
+    "anchor_to": "top_left"
   }
 }

@@ -2,12 +2,18 @@ package dev.puicore.modbridge.platform.fabric;
 
 import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.onResponse;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapBedrock.tell;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.ANIMAL;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HOSTILE;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_BANDS;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_HEIGHT;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.HUD_WIDTH;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.MAP_HEIGHT;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.MAP_WIDTH;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.OTHER_PLAYER;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.PERSONAL;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.PLAYER;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.SHARED;
+import static dev.puicore.modbridge.platform.fabric.JourneyMapPresentation.VILLAGER;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapServerPlugin.api;
 import static dev.puicore.modbridge.platform.fabric.JourneyMapTerrain.BLOCKS_PER_PIXEL;
 
@@ -32,6 +38,11 @@ import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.npc.Npc;
+import net.minecraft.world.phys.AABB;
 import org.geysermc.cumulus.form.SimpleForm;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.GeyserApi;
@@ -45,7 +56,8 @@ import org.geysermc.geyser.api.pack.option.ResourcePackOption;
 /** ミニマップと全画面のビューポート。地形と JourneyMap の地点をプレイヤー別に描く。 */
 final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
-    private static final int HUD_BLOCKS_PER_TILE = 6;
+    // JourneyMap のレーダーと同じく、上下に離れた相手は地図に出さない。
+    private static final int RADAR_VERTICAL_BLOCKS = 16;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int VIEW_UPDATE_TICKS = 5;
     private static final int TERRAIN_UPDATE_TICKS = 20;
@@ -215,8 +227,8 @@ final class JourneyMapViews {
                 map.hide();
                 continue;
             }
-            var viewport = centered(player, HUD_WIDTH, HUD_WIDTH).zoom(HUD_BLOCKS_PER_TILE);
-            map.show(player, render(player, terrain, rules, viewport).encode());
+            var frame = render(player, terrain, rules, centered(player, HUD_WIDTH, HUD_HEIGHT));
+            map.show(player, JourneyMapPresentation.encodeHud(frame.colors(), frame.markers()));
         }
     }
 
@@ -232,7 +244,8 @@ final class JourneyMapViews {
         }
         JourneyMapTerrain terrain = JourneyMapTerrain.forPlayer(player);
         terrain.explore(player);
-        String tiles = render(player, terrain, rules, viewport).encode();
+        var frame = render(player, terrain, rules, viewport);
+        String tiles = JourneyMapPresentation.encodeMap(frame.colors(), frame.markers());
         var instructions = new StringBuilder(tiles).append("北が上  •  1 マス = ").append(viewport.scale()).append(" ブロック");
         if (rules.coordinates()) instructions.append("   X ").append(viewport.x()).append("  Z ").append(viewport.z());
         var form = SimpleForm.builder().title(JourneyMapPresentation.MAP_TITLE).content(instructions.toString());
@@ -277,6 +290,7 @@ final class JourneyMapViews {
                 colors[row * viewport.width() + column] = terrain.colorAt(x, z);
             }
         }
+        markEntities(player, rules, viewport, markers);
         String dimension = player.level().dimension().identifier().toString();
         if (rules.waypoints()) {
             for (Waypoint point : api().getGlobalWaypoints()) {
@@ -293,17 +307,44 @@ final class JourneyMapViews {
         return new Frame(viewport.width(), colors, markers);
     }
 
+    /** 周囲のモブと他プレイヤーを置く。同じマスでは後に置いた種類が残る。 */
+    private static void markEntities(ServerPlayer player, JourneyMapRules rules, Viewport viewport, int[] markers) {
+        if (!rules.playerRadar() && !rules.villagerRadar() && !rules.animalRadar() && !rules.mobRadar()) {
+            return;
+        }
+        double halfWidth = viewport.width() * viewport.scale() / 2.0;
+        double halfHeight = viewport.height() * viewport.scale() / 2.0;
+        var area = new AABB(viewport.x() - halfWidth, player.getY() - RADAR_VERTICAL_BLOCKS, viewport.z() - halfHeight,
+                viewport.x() + halfWidth, player.getY() + RADAR_VERTICAL_BLOCKS, viewport.z() + halfHeight);
+        var nearby = player.level().getEntitiesOfClass(LivingEntity.class, area,
+                entity -> entity != player && entity.isAlive() && !entity.isInvisible() && !entity.isSpectator());
+        for (int kind : new int[] {ANIMAL, VILLAGER, HOSTILE, OTHER_PLAYER}) {
+            for (LivingEntity entity : nearby) {
+                if (radarKind(entity, rules) == kind) {
+                    viewport.mark(markers, entity.getBlockX(), entity.getBlockZ(), kind);
+                }
+            }
+        }
+    }
+
+    private static int radarKind(LivingEntity entity, JourneyMapRules rules) {
+        if (entity instanceof ServerPlayer other) {
+            // JourneyMap と同じく、しゃがんでいるプレイヤーは表示しない。
+            return rules.playerRadar() && !other.isCrouching() ? OTHER_PLAYER : 0;
+        }
+        if (entity instanceof Enemy) return rules.mobRadar() ? HOSTILE : 0;
+        if (entity instanceof Npc) return rules.villagerRadar() ? VILLAGER : 0;
+        if (entity instanceof Animal) return rules.animalRadar() ? ANIMAL : 0;
+        return 0;
+    }
+
     private static void markWaypoint(Waypoint point, String dimension, Viewport viewport, int[] markers, int marker) {
         if (point.isEnabled() && point.showOnMap() && dimension.equals(point.getPrimaryDimension())) {
             viewport.mark(markers, point.getX(), point.getZ(), marker);
         }
     }
 
-    record Frame(int width, int[] colors, int[] markers) {
-        String encode() {
-            return JourneyMapPresentation.encode(colors, markers);
-        }
-    }
+    record Frame(int width, int[] colors, int[] markers) {}
 
     private record Viewport(int x, int z, int scale, int width, int height) {
         Viewport pan(int dx, int dz) {
@@ -329,36 +370,45 @@ final class JourneyMapViews {
 
     private static final class MiniMap {
         private boolean enabled = true;
-        private ServerBossEvent overlay;
+        // 帯ごとに 1 本。上の帯から順に作り、統合版のボスバーの並びを帯の順にそろえる。
+        private ServerBossEvent[] overlays;
+        private final String[] texts = new String[HUD_BANDS];
         private ServerPlayer owner;
         private ServerLevel level;
         private ServerLevel scannedLevel;
-        private String text;
 
-        void show(ServerPlayer player, String next) {
+        void show(ServerPlayer player, String[] next) {
             if (owner != player || level != player.level()) {
                 hide();
             }
-            if (overlay == null) {
-                overlay = new ServerBossEvent(UUID.randomUUID(), Component.literal(next), BossEvent.BossBarColor.WHITE,
-                        BossEvent.BossBarOverlay.PROGRESS);
-                overlay.setProgress(0);
-                overlay.addPlayer(player);
+            if (overlays == null) {
+                overlays = new ServerBossEvent[HUD_BANDS];
+                for (int band = 0; band < HUD_BANDS; band++) {
+                    overlays[band] = new ServerBossEvent(UUID.randomUUID(), Component.literal(next[band]),
+                            BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS);
+                    overlays[band].setProgress(0);
+                    overlays[band].addPlayer(player);
+                }
                 owner = player;
                 level = player.level();
-            } else if (!next.equals(text)) {
-                overlay.setName(Component.literal(next));
+            } else {
+                for (int band = 0; band < HUD_BANDS; band++) {
+                    if (!next[band].equals(texts[band])) {
+                        overlays[band].setName(Component.literal(next[band]));
+                    }
+                }
             }
-            text = next;
+            System.arraycopy(next, 0, texts, 0, HUD_BANDS);
         }
 
         void hide() {
-            if (overlay != null) {
-                overlay.removePlayer(owner);
-                overlay = null;
+            if (overlays != null) {
+                for (ServerBossEvent overlay : overlays) {
+                    overlay.removePlayer(owner);
+                }
+                overlays = null;
                 owner = null;
                 level = null;
-                text = null;
             }
         }
     }

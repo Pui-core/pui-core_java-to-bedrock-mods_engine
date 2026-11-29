@@ -54,9 +54,13 @@ function drawMarker(marker, x, y) {
     context.lineTo(-4.5, 0);
     context.closePath();
     context.fillStyle = "#ff98d2";
+  } else if (marker === 11) {
+    context.rect(-3.5, -3.5, 7, 7);
+    context.fillStyle = "#ffffff";
   } else {
-    context.arc(0, 0, 4, 0, 2 * Math.PI);
-    context.fillStyle = "#7ef0de";
+    // 10: 共有地点、12: 敵対モブ、13: 動物、14: 村人
+    context.arc(0, 0, marker === 10 ? 4 : 3, 0, 2 * Math.PI);
+    context.fillStyle = { 12: "#ff3b30", 13: "#9dff4a", 14: "#c88cff" }[marker] ?? "#7ef0de";
   }
   context.lineWidth = 1.2;
   context.strokeStyle = "#152027";

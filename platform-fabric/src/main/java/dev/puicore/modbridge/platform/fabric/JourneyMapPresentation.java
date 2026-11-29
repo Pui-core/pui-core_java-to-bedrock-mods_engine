@@ -15,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -24,21 +23,51 @@ import net.minecraft.world.level.material.MapColor;
 
 /** 探索タイルから Bedrock の画像コントロールが読む色と目印の PNG を用意する。 */
 final class JourneyMapPresentation {
-    static final String FRAME_PREFIX = "PMBJM4_";
+    /** 地図データの印。標準のボスバーとフォームから地図用の文字列を見分ける。 */
+    static final String FRAME_PREFIX = "PMBJM5";
     static final String MAP_TITLE = "JourneyMap 地図";
-    // 固定 Geyser はボスバー名を 256 文字に制限する。9×9×3 桁と接頭辞で 250 文字。
-    static final int HUD_WIDTH = 9;
+    // 固定 Geyser はボスバー名を 256 文字に制限する。1 本に 23×5 マスを 2 桁ずつ載せると、
+    // 接頭辞と向きの 1 桁を合わせて 239 文字。4 本を縦に並べて 23×20 マスにする。
+    static final int HUD_WIDTH = 23;
+    static final int HUD_BAND_ROWS = 5;
+    static final int HUD_BANDS = 4;
+    static final int HUD_HEIGHT = HUD_BAND_ROWS * HUD_BANDS;
     static final int MAP_WIDTH = 19;
     static final int MAP_HEIGHT = 15;
+    /** 目印の番号。1〜8 は自分の向き（北から45度刻み）。 */
     static final int PLAYER = 1;
     static final int PERSONAL = 9;
     static final int SHARED = 10;
+    static final int OTHER_PLAYER = 11;
+    static final int HOSTILE = 12;
+    static final int ANIMAL = 13;
+    static final int VILLAGER = 14;
     private static final int IMAGE_SIZE = 16;
-    private static final int TILE_TOKEN_LENGTH = 3;
-    private static final int PALETTE_BANK_SIZE = 32;
-    private static final char TRANSPARENT_TILE = 'w';
+    private static final int HUD_TILE = 4;
+    private static final int MAP_TILE = 8;
+    private static final int PREFIX_LENGTH = FRAME_PREFIX.length() + 2;
+    private static final String MAP_PREFIX = FRAME_PREFIX + "m_";
+    // 画像名の末尾 1 文字。大文字と小文字を区別しない環境でも重ならない 36 文字に限る。
+    private static final String SYMBOLS = "0123456789abcdefghijklmnopqrstuvwxyz";
+    // 下の層は地図色 1〜35、上の層は 36〜63 と目印 6 種を選ぶ。'0' は透明。
+    private static final int BASE_COLORS = SYMBOLS.length() - 1;
+    private static final int COLOR_COUNT = 64;
+    private static final int FIRST_MARK_SYMBOL = COLOR_COUNT - BASE_COLORS;
     private static final String TEXTURES = "textures/modbridge/journeymap/";
-    private static final HexFormat HEX = HexFormat.of();
+    private static final int[] BASE_SUBSTITUTE = new int[COLOR_COUNT];
+
+    static {
+        // 目印は上の層を使う。上の層の色のマスに目印が重なるときは、下の層で最も近い色を敷く。
+        for (int color = BASE_COLORS + 1; color < COLOR_COUNT; color++) {
+            int best = 1;
+            for (int candidate = 2; candidate <= BASE_COLORS; candidate++) {
+                if (distance(terrainRgb(color), terrainRgb(candidate)) < distance(terrainRgb(color), terrainRgb(best))) {
+                    best = candidate;
+                }
+            }
+            BASE_SUBSTITUTE[color] = best;
+        }
+    }
 
     private JourneyMapPresentation() {}
 
@@ -46,18 +75,52 @@ final class JourneyMapPresentation {
         return color == 0 ? 0x182128 : MapColor.byId(color).col;
     }
 
-    static String encode(int[] colors, int[] markers) {
-        var frame = new StringBuilder(FRAME_PREFIX.length() + colors.length * TILE_TOKEN_LENGTH);
-        frame.append(FRAME_PREFIX);
+    /** ミニマップをボスバー 1 本ずつの文字列に分ける。 */
+    static String[] encodeHud(int[] colors, int[] markers) {
+        int perBand = HUD_WIDTH * HUD_BAND_ROWS;
+        int center = HUD_HEIGHT / 2 * HUD_WIDTH + HUD_WIDTH / 2;
+        var bands = new String[HUD_BANDS];
+        for (int band = 0; band < HUD_BANDS; band++) {
+            var frame = new StringBuilder(PREFIX_LENGTH + 1 + perBand * 2);
+            frame.append(FRAME_PREFIX).append((char) ('a' + band)).append('_');
+            // 自分の矢印は中央のマスに固定し、向きだけを先頭の 1 桁で送る。
+            frame.append(center / perBand == band ? arrow(markers[center]) : '0');
+            for (int index = band * perBand; index < (band + 1) * perBand; index++) {
+                appendTile(frame, colors[index], markers[index]);
+            }
+            bands[band] = frame.toString();
+        }
+        return bands;
+    }
+
+    static String encodeMap(int[] colors, int[] markers) {
+        var frame = new StringBuilder(PREFIX_LENGTH + colors.length * 3);
+        frame.append(MAP_PREFIX);
         for (int index = 0; index < colors.length; index++) {
-            int color = colors[index];
-            char token = terrainToken(color);
-            boolean high = color >= PALETTE_BANK_SIZE;
-            frame.append(high ? TRANSPARENT_TILE : token);
-            frame.append(high ? token : TRANSPARENT_TILE);
-            frame.append(HEX.toLowHexDigit(markers[index]));
+            appendTile(frame, colors[index], markers[index]);
+            frame.append(arrow(markers[index]));
         }
         return frame.toString();
+    }
+
+    private static void appendTile(StringBuilder frame, int color, int marker) {
+        boolean known = color > 0 && color < COLOR_COUNT;
+        boolean marked = marker >= PERSONAL && marker <= VILLAGER;
+        boolean upper = known && color > BASE_COLORS;
+        int base = !known ? 0 : !upper ? color : marked ? BASE_SUBSTITUTE[color] : 0;
+        int over = marked ? FIRST_MARK_SYMBOL + marker - PERSONAL : upper ? color - BASE_COLORS : 0;
+        frame.append(SYMBOLS.charAt(base)).append(SYMBOLS.charAt(over));
+    }
+
+    private static char arrow(int marker) {
+        return marker >= PLAYER && marker < PLAYER + 8 ? SYMBOLS.charAt(marker) : '0';
+    }
+
+    private static int distance(int a, int b) {
+        int red = (a >> 16 & 255) - (b >> 16 & 255);
+        int green = (a >> 8 & 255) - (b >> 8 & 255);
+        int blue = (a & 255) - (b & 255);
+        return red * red + green * green + blue * blue;
     }
 
     static Path makePack(Path directory) throws IOException {
@@ -71,38 +134,44 @@ final class JourneyMapPresentation {
                     manifest.transferTo(zip);
                 }
                 zip.closeEntry();
-                writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_WIDTH, 7);
-                writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, 8);
+                writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_BAND_ROWS, HUD_TILE, false);
+                writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, MAP_TILE, true);
                 writePng(zip, "textures/modbridge/journeymap_background.png", draw(canvas -> fill(canvas, 0x121c24)));
-                for (int color = 0; color < 64; color++) {
-                    int rgb = terrainRgb(color);
-                    String bank = color < PALETTE_BANK_SIZE ? "terrain_low_" : "terrain_high_";
-                    writePng(zip, TEXTURES + bank + terrainToken(color) + ".png",
-                            draw(canvas -> fill(canvas, rgb)));
-                }
                 var transparent = draw(canvas -> {});
-                writePng(zip, TEXTURES + "terrain_low_" + TRANSPARENT_TILE + ".png", transparent);
-                writePng(zip, TEXTURES + "terrain_high_" + TRANSPARENT_TILE + ".png", transparent);
-                writePng(zip, TEXTURES + "marker_0.png", transparent);
+                writePng(zip, TEXTURES + "base_0.png", transparent);
+                writePng(zip, TEXTURES + "over_0.png", transparent);
+                writePng(zip, TEXTURES + "arrow_0.png", transparent);
+                for (int color = 1; color < COLOR_COUNT; color++) {
+                    int rgb = terrainRgb(color);
+                    String name = color <= BASE_COLORS ? "base_" + SYMBOLS.charAt(color)
+                            : "over_" + SYMBOLS.charAt(color - BASE_COLORS);
+                    writePng(zip, TEXTURES + name + ".png", draw(canvas -> fill(canvas, rgb)));
+                }
                 for (int direction = 0; direction < 8; direction++) {
                     double angle = direction * Math.PI / 4;
-                    writePng(zip, TEXTURES + "marker_" + HEX.toLowHexDigit(PLAYER + direction) + ".png",
+                    writePng(zip, TEXTURES + "arrow_" + SYMBOLS.charAt(PLAYER + direction) + ".png",
                             draw(canvas -> arrow(canvas, angle)));
                 }
-                writePng(zip, TEXTURES + "marker_9.png", draw(canvas -> {
+                writeMark(zip, PERSONAL, canvas -> {
                     canvas.setColor(new Color(0x49273e));
                     canvas.fillPolygon(new int[] {8, 16, 8, 0}, new int[] {0, 8, 16, 8}, 4);
                     canvas.setColor(new Color(0xff98d2));
                     canvas.fillPolygon(new int[] {8, 14, 8, 2}, new int[] {2, 8, 14, 8}, 4);
-                }));
-                writePng(zip, TEXTURES + "marker_a.png", draw(canvas -> {
-                    canvas.setColor(new Color(0x123c39));
-                    canvas.fillOval(0, 0, 16, 16);
-                    canvas.setColor(new Color(0x7ef0de));
-                    canvas.fillOval(2, 2, 12, 12);
+                });
+                writeMark(zip, SHARED, canvas -> {
+                    dot(canvas, 0x123c39, 0x7ef0de);
                     canvas.setColor(new Color(0x123c39));
                     canvas.fillOval(6, 6, 4, 4);
-                }));
+                });
+                writeMark(zip, OTHER_PLAYER, canvas -> {
+                    canvas.setColor(new Color(0x1c2530));
+                    canvas.fillRect(0, 0, 16, 16);
+                    canvas.setColor(new Color(0xffffff));
+                    canvas.fillRect(2, 2, 12, 12);
+                });
+                writeMark(zip, HOSTILE, canvas -> dot(canvas, 0x4a0d0d, 0xff3b30));
+                writeMark(zip, ANIMAL, canvas -> dot(canvas, 0x1d3d12, 0x9dff4a));
+                writeMark(zip, VILLAGER, canvas -> dot(canvas, 0x33204d, 0xc88cff));
             }
             Files.move(temporary, archive, StandardCopyOption.REPLACE_EXISTING);
             return archive;
@@ -111,28 +180,46 @@ final class JourneyMapPresentation {
         }
     }
 
-    private static void writeUi(ZipOutputStream zip, String file, String bindingName, int width, int height, int size)
-            throws IOException {
+    private static void writeMark(ZipOutputStream zip, int marker, Consumer<Graphics2D> shape) throws IOException {
+        writePng(zip, TEXTURES + "over_" + SYMBOLS.charAt(FIRST_MARK_SYMBOL + marker - PERSONAL) + ".png", draw(shape));
+    }
+
+    /**
+     * マスごとの画像コントロールを並べる。全画面地図はマスごとに自分の矢印の層を持ち、
+     * ミニマップは先頭の 1 桁で向きを受ける矢印を中央に 1 つだけ置く。
+     */
+    private static void writeUi(ZipOutputStream zip, String file, String bindingName, int width, int height, int size,
+            boolean arrowPerTile) throws IOException {
         JsonObject ui;
         try (var input = new InputStreamReader(openTemplate(file), StandardCharsets.UTF_8)) {
             ui = JsonParser.parseReader(input).getAsJsonObject();
         }
+        int tokenLength = arrowPerTile ? 3 : 2;
+        int first = PREFIX_LENGTH + (arrowPerTile ? 0 : 1);
         JsonObject canvas = ui.getAsJsonObject("modbridge_journeymap_canvas");
         canvas.add("size", pair(width * size, height * size));
         var controls = new JsonArray();
         for (int index = 0; index < width * height; index++) {
-            int offset = FRAME_PREFIX.length() + index * TILE_TOKEN_LENGTH;
+            int offset = first + index * tokenLength;
             int x = index % width * size;
             int y = index / width * size;
-            // 目印と同様に、選択する画像名は動的な一文字だけで決める。
-            controls.add(image("terrain_low_" + index, bindingName, "terrain_low_", offset, x, y, size, 0));
-            controls.add(image("terrain_high_" + index, bindingName, "terrain_high_", offset + 1, x, y, size, 1));
-            controls.add(image("marker_" + index, bindingName, "marker_", offset + 2, x, y, size, 2));
+            // 実機で表示できた目印と同じく、画像名は固定の名前と動的な 1 文字だけで決める。
+            controls.add(image("base_" + index, bindingName, "base_", offset, x, y, size, 0));
+            controls.add(image("over_" + index, bindingName, "over_", offset + 1, x, y, size, 1));
+            if (arrowPerTile) {
+                controls.add(image("arrow_" + index, bindingName, "arrow_", offset + 2, x, y, size, 2));
+            }
+        }
+        if (!arrowPerTile) {
+            // 中央のマスは、縦の中央から始まる帯の先頭行にある。ほかの帯は透明の '0' を送る。
+            int arrowSize = size * 2;
+            controls.add(image("arrow", bindingName, "arrow_", PREFIX_LENGTH,
+                    width / 2 * size + (size - arrowSize) / 2, (size - arrowSize) / 2, arrowSize, 3));
         }
         canvas.add("controls", controls);
         var caption = ui.getAsJsonObject("modbridge_journeymap_caption");
         if (caption != null) {
-            int end = FRAME_PREFIX.length() + width * height * TILE_TOKEN_LENGTH;
+            int end = first + width * height * tokenLength;
             caption.getAsJsonArray("bindings").get(1).getAsJsonObject()
                     .addProperty("source_property_name", "(" + bindingName + " - " + prefix(bindingName, end) + ")");
         }
@@ -171,10 +258,6 @@ final class JourneyMapPresentation {
         var control = new JsonObject();
         control.add(name, image);
         return control;
-    }
-
-    private static char terrainToken(int color) {
-        return Character.forDigit(color % PALETTE_BANK_SIZE, PALETTE_BANK_SIZE);
     }
 
     private static String character(String source, int offset) {
@@ -227,6 +310,13 @@ final class JourneyMapPresentation {
     private static void fill(Graphics2D canvas, int rgb) {
         canvas.setColor(new Color(rgb));
         canvas.fillRect(0, 0, IMAGE_SIZE, IMAGE_SIZE);
+    }
+
+    private static void dot(Graphics2D canvas, int edge, int fill) {
+        canvas.setColor(new Color(edge));
+        canvas.fillOval(0, 0, 16, 16);
+        canvas.setColor(new Color(fill));
+        canvas.fillOval(2, 2, 12, 12);
     }
 
     private static void arrow(Graphics2D canvas, double angle) {

@@ -75,8 +75,9 @@ final class JourneyMapPresentation {
     private static final int COLOR_COUNT = 64;
     private static final int SHADES = 3;
     // 画像の番号。0 は透明、1 からが地図色×陰影、続いて目印。
-    private static final int FIRST_STAMP = 200;
-    private static final int FIRST_ARROW_STAMP = 300;
+    private static final int GRIDS = 4;
+    private static final int FIRST_STAMP = 760;
+    private static final int FIRST_ARROW_STAMP = 820;
     private static final String TEXTURES = "textures/modbridge/journeymap/";
     // 円の中心は自分のいるマスの中心、半径は UI 上の 41px。hud_screen.json の枠画像と合わせる。
     private static final int HUD_RADIUS = 41;
@@ -92,14 +93,20 @@ final class JourneyMapPresentation {
     /** 地図アイテムと同じ明るさの段階。平らな面 220/255、暗い面 180/255、明るい面はそのまま。 */
     static int shadedRgb(int color, int shade) {
         int rgb = terrainRgb(color);
-        int level = color == 0 || shade == JourneyMapTerrain.SHADE_LIGHT ? 255
-                : shade == JourneyMapTerrain.SHADE_DARK ? 180 : 220;
+        int light = shade & 3;
+        int level = color == 0 || light == JourneyMapTerrain.SHADE_LIGHT ? 255
+                : light == JourneyMapTerrain.SHADE_DARK ? 180 : 220;
         return ((rgb >> 16 & 255) * level / 255) << 16 | ((rgb >> 8 & 255) * level / 255) << 8 | (rgb & 255) * level / 255;
     }
 
+    /**
+     * 地形の画像番号。陰影の値は下位 2 ビットが明るさ、その上の 2 ビットがチャンク境界の線
+     * （1: 上の辺、2: 左の辺）。
+     */
     private static int terrainImage(int color, int shade) {
         if (color <= 0 || color >= COLOR_COUNT) return 0;
-        return 1 + (color - 1) * SHADES + Math.clamp(shade, 0, SHADES - 1);
+        int light = Math.min(shade & 3, SHADES - 1);
+        return 1 + ((color - 1) * SHADES + light) * GRIDS + (shade >> 2 & 3);
     }
 
     /**
@@ -223,7 +230,16 @@ final class JourneyMapPresentation {
                 for (int color = 1; color < COLOR_COUNT; color++) {
                     for (int shade = 0; shade < SHADES; shade++) {
                         int rgb = shadedRgb(color, shade);
-                        writeImage(zip, terrainImage(color, shade), draw(canvas -> fill(canvas, rgb)));
+                        for (int grid = 0; grid < GRIDS; grid++) {
+                            int lines = grid;
+                            writeImage(zip, terrainImage(color, shade | grid << 2), draw(canvas -> {
+                                fill(canvas, rgb);
+                                // JourneyMap の格子と同じ、チャンク境界の薄い線。
+                                canvas.setColor(new Color(0, 0, 0, 72));
+                                if ((lines & 1) != 0) canvas.fillRect(0, 0, IMAGE_SIZE, 2);
+                                if ((lines & 2) != 0) canvas.fillRect(0, 0, 2, IMAGE_SIZE);
+                            }));
+                        }
                     }
                 }
                 for (int kind = PERSONAL; kind <= VILLAGER; kind++) {

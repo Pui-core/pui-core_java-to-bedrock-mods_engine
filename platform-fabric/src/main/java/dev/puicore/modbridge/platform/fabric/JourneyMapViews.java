@@ -62,6 +62,7 @@ final class JourneyMapViews {
     private static final int HUD_SCALE = 2;
     private static final int HUD_SCALE_MIN = 1;
     private static final int HUD_SCALE_MAX = 8;
+    private static final int GRID_SCALE_MAX = 4;
     private static final int MAP_SCALE = 4;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int VIEW_UPDATE_TICKS = 5;
@@ -346,7 +347,10 @@ final class JourneyMapViews {
             for (int column = 0; column < viewport.width(); column++) {
                 int x = viewport.x() + (column - viewport.width() / 2) * viewport.scale();
                 colors[row * viewport.width() + column] = terrain.colorAt(x, z);
-                shades[row * viewport.width() + column] = terrain.shadeAt(x, z);
+                // チャンクの境界を含むマスに格子の線を付ける。縮小しすぎると線だらけになるので付けない。
+                int grid = viewport.scale() > GRID_SCALE_MAX ? 0
+                        : (Math.floorMod(z, 16) < viewport.scale() ? 1 : 0) | (Math.floorMod(x, 16) < viewport.scale() ? 2 : 0);
+                shades[row * viewport.width() + column] = terrain.shadeAt(x, z) | grid << 2;
             }
         }
         markEntities(player, rules, viewport, markers);

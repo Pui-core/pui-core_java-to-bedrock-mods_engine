@@ -3,10 +3,12 @@ package dev.puicore.modbridge.core.adapter;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
+import dev.puicore.modbridge.core.adapter.Adapter.ActionMenu;
 import dev.puicore.modbridge.core.adapter.Adapter.Capability;
 import dev.puicore.modbridge.core.adapter.Adapter.Descriptor;
 import dev.puicore.modbridge.core.adapter.Adapter.Ids;
 import dev.puicore.modbridge.core.adapter.Adapter.Menu;
+import dev.puicore.modbridge.core.adapter.Adapter.Recipe;
 import dev.puicore.modbridge.core.adapter.Adapter.Registrar;
 import dev.puicore.modbridge.core.ir.BridgeIr.Kind;
 import dev.puicore.modbridge.core.ir.BridgeIr.Mode;
@@ -21,6 +23,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** 運用者が明示した JSON を、クラス名やコード実行を伴わない登録ルールとして読む。 */
 public final class AdapterRules {
@@ -87,9 +90,26 @@ public final class AdapterRules {
         }
     }
 
-    private record Rule(String id, String targetMod, Set<String> versions, Set<Mode> modes, List<Mapping> mappings, List<Menu> menus) {
+    private record MenuRule(String id, String title, Set<String> blocks, double maxDistance, List<Recipe> recipes,
+            List<String> actions) {
+        Consumer<Registrar> registration() {
+            if ((recipes == null) == (actions == null)) {
+                throw new IllegalArgumentException("メニュー " + id + " に recipes または actions の一方を指定する");
+            }
+            if (recipes != null) {
+                var menu = new Menu(id, title, blocks, maxDistance, recipes);
+                return registrar -> registrar.menu(menu);
+            }
+            var menu = new ActionMenu(id, title, blocks, maxDistance, actions);
+            return registrar -> registrar.menu(menu);
+        }
+    }
+
+    private record Rule(String id, String targetMod, Set<String> versions, Set<Mode> modes, List<Mapping> mappings,
+            List<Recipe> actions, List<MenuRule> menus) {
         Rule {
             mappings = mappings == null ? List.of() : List.copyOf(mappings);
+            actions = actions == null ? List.of() : List.copyOf(actions);
             menus = menus == null ? List.of() : List.copyOf(menus);
         }
 
@@ -101,6 +121,10 @@ public final class AdapterRules {
             if (!menus.isEmpty()) {
                 capabilities.add(Capability.MACHINE_MENU);
             }
+            if (!actions.isEmpty() || menus.stream().anyMatch(menu -> menu.actions() != null)) {
+                capabilities.add(Capability.MACHINE_ACTION);
+            }
+            var menuRegistrations = menus.stream().map(MenuRule::registration).toList();
             var descriptor = new Descriptor(id, Adapter.API_VERSION, targetMod, versions, modes, capabilities);
             return new Adapter() {
                 @Override
@@ -111,7 +135,8 @@ public final class AdapterRules {
                 @Override
                 public void register(Registrar registrar) {
                     mappings.forEach(mapping -> registrar.mapping(mapping.kind(), mapping.source(), mapping.destination()));
-                    menus.forEach(registrar::menu);
+                    actions.forEach(registrar::action);
+                    menuRegistrations.forEach(registration -> registration.accept(registrar));
                 }
             };
         }

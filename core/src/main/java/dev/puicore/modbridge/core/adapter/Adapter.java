@@ -18,7 +18,7 @@ public interface Adapter {
 
     default void shutdown() {}
 
-    enum Capability { IDENTIFIER_MAPPING, MACHINE_MENU }
+    enum Capability { IDENTIFIER_MAPPING, MACHINE_MENU, MACHINE_ACTION }
 
     record Descriptor(String id, int apiVersion, String targetMod, Set<String> versions, Set<Mode> modes,
             Set<Capability> capabilities) {
@@ -40,7 +40,12 @@ public interface Adapter {
         /** Mode B の生成パックで、Java の定義に割り当てる Bedrock 識別子を指定する。 */
         void mapping(Kind kind, String source, String destination);
 
+        /** 同じアダプターのメニューから ID で参照できる加工を登録する。 */
+        void action(Recipe action);
+
         void menu(Menu menu);
+
+        void menu(ActionMenu menu);
     }
 
     record ItemAmount(String item, int count) {
@@ -63,15 +68,8 @@ public interface Adapter {
 
     record Menu(String id, String title, Set<String> blocks, double maxDistance, List<Recipe> recipes) {
         public Menu {
-            Ids.require(id);
-            Ids.requireLabel(title);
-            blocks = Set.copyOf(blocks);
-            blocks.forEach(Ids::require);
             recipes = List.copyOf(recipes);
-            if (blocks.isEmpty() || !Double.isFinite(maxDistance) || maxDistance <= 0 || maxDistance > 64
-                    || recipes.isEmpty() || recipes.size() > 32) {
-                throw new IllegalArgumentException("ブロック、操作距離（64 以下）、レシピ（1〜32 件）を指定する");
-            }
+            blocks = validatedBlocks(id, title, blocks, maxDistance, recipes.size());
             Set<String> recipeIds = new HashSet<>();
             for (Recipe recipe : recipes) {
                 if (!recipeIds.add(recipe.id())) {
@@ -80,6 +78,28 @@ public interface Adapter {
             }
         }
     }
+
+    /** このアダプターが登録した加工を、画面に表示する順に指定する。 */
+    record ActionMenu(String id, String title, Set<String> blocks, double maxDistance, List<String> actions) {
+        public ActionMenu {
+            actions = List.copyOf(actions);
+            blocks = validatedBlocks(id, title, blocks, maxDistance, actions.size());
+            actions.forEach(Ids::require);
+        }
+    }
+
+    private static Set<String> validatedBlocks(String id, String title, Set<String> blocks, double maxDistance, int choices) {
+        Ids.require(id);
+        Ids.requireLabel(title);
+        Set<String> copy = Set.copyOf(blocks);
+        copy.forEach(Ids::require);
+        if (copy.isEmpty() || !Double.isFinite(maxDistance) || maxDistance <= 0 || maxDistance > 64
+                || choices < 1 || choices > 32) {
+            throw new IllegalArgumentException("ブロック、操作距離（64 以下）、レシピ（1〜32 件）を指定する");
+        }
+        return copy;
+    }
+
     final class Ids {
         private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 

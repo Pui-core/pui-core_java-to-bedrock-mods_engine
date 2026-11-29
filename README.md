@@ -88,6 +88,8 @@ Fabric の `fabric.mod.json` に `modbridge-adapter` エントリーポイント
 
 `descriptor()` で API 版、対象 MOD ID、対応する版の文字列、`Mode.A`、`MACHINE_MENU` を宣言し、起動時の `register()` でメニューを登録します。終了処理が必要な場合は `shutdown()` を実装します。メニューとレシピには名前空間付き ID を付け、加工台・材料・結果は Java の登録 ID で指定します。 [Adapter API](core/src/main/java/dev/puicore/modbridge/core/adapter/Adapter.java) · [動作するサンプル](fixtures/fabric-fixture/src/main/java/dev/puicore/modbridge/fixture/FixtureMachineAdapter.java)
 
+加工を複数のメニューで使う場合は `MACHINE_ACTION` も宣言します。`registrar.action(recipe)` で材料・個数・結果を登録し、`ActionMenu` に同じアダプターの加工 ID を表示順に指定します。この登録方法を使うアダプターには PuiModBridge v0.4.0 以降が必要です。加工を直接指定する `Menu` も使用できます。
+
 fixture の `pmb_fixture` を許可すると、`pmb_fixture:test_block` が加工台になり、銅インゴット2個を試験用インゴット1個に交換できます。応答は30秒以内に1回使えます。加工時に距離、権限、ブロック、材料、出力先の空きを確認し、結果をアクションバーで知らせます。スニーク中は通常どおりブロックを操作できます。
 
 在庫の書き込みが途中で失敗した場合は、変更したスロットを加工前の内容に戻します。書き込みが確定した後に差分通知だけ失敗した場合は、確定済みの在庫全体を再送します。
@@ -107,6 +109,8 @@ modbridge compile pmb-fabric-fixture.jar fabric-api.jar --out build/machine-pack
 運用者が指定した JSON のうち、入力 JAR の MOD ID・版と Mode B に一致するルールを使います。加工台と材料・結果は Java 側の ID で指定します。任意の `mappings` で、カスタムアイテム・ブロック・レシピの生成先 ID を変更できます。対応するパック定義・レシピ・加工メニューにも変更が反映されます。Bedrock で未変換のカスタム ID を加工で参照すると、コンパイルを中止します。
 
 [Compressed Blocks 1.0.3 用の例](fixtures/adapter-rules/compressed-blocks.json)は Mode B でも使えます。複数の MOD のルールを使う場合は、1ファイルの `adapters` 配列にまとめます。
+
+宣言ルールでは、アダプターの `actions` に名前付きの加工を定義し、各 `menus[].actions` に同じアダプター内の加工 ID を表示順に並べます。従来の `menus[].recipes` も使用できます。メニューごとにどちらか一方を指定します。
 
 Bedrock 側の識別子を指定する `mappings` は `modes: ["B"]` のルールで使います。入力に `kind` と `source` が一致する定義が必要です。変換元が見つからない場合、CLI は該当 ID を診断に出して出力を保ちます。Mode A で有効なアダプターが識別子を変更しようとした場合は、起動時に設定エラーとして報告します。
 

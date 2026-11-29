@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.puicore.modbridge.core.adapter.Adapter.ActionMenu;
 import dev.puicore.modbridge.core.adapter.Adapter.Capability;
 import dev.puicore.modbridge.core.adapter.Adapter.Descriptor;
 import dev.puicore.modbridge.core.adapter.Adapter.ItemAmount;
@@ -111,6 +112,39 @@ class MachineSessionsTest {
         }
         Files.writeString(rules, json.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"));
         assertThrows(IOException.class, () -> AdapterRules.read(rules));
+    }
+
+    @Test
+    void 名前付きの加工を複数のメニューに登録して表示順どおりに実行する() {
+        var shared = MENU.recipes().getFirst();
+        var alternative = new Recipe("pmb_fixture:other_refine", "別の加工", new ItemAmount(INPUT, 1), new ItemAmount(OUTPUT, 1));
+        var secondaryBlock = "minecraft:smithing_table";
+        Adapter adapter = new Adapter() {
+            @Override
+            public Descriptor descriptor() {
+                return new Descriptor("pmb_fixture:action_adapter", API_VERSION, "pmb_fixture", Set.of("1.0"), Set.of(Mode.A),
+                        Set.of(Capability.MACHINE_MENU, Capability.MACHINE_ACTION));
+            }
+
+            @Override
+            public void register(Registrar registrar) {
+                registrar.menu(new ActionMenu(MENU.id(), MENU.title(), MENU.blocks(), MENU.maxDistance(),
+                        List.of(alternative.id(), shared.id())));
+                registrar.action(shared);
+                registrar.action(alternative);
+                registrar.menu(new ActionMenu("pmb_fixture:other_bench", "別の加工台", Set.of(secondaryBlock), 5, List.of(shared.id())));
+            }
+        };
+        var candidates = List.of(new AdapterRegistry.Candidate("pmb_fixture", () -> adapter));
+        try (var registry = AdapterRegistry.load(candidates, Set.of("pmb_fixture"), Map.of("pmb_fixture", "1.0"), Mode.A)) {
+            var primary = registry.menuForBlock(MACHINE).orElseThrow();
+            assertEquals(List.of(alternative, shared), primary.recipes());
+            assertEquals(List.of(shared), registry.menuForBlock(secondaryBlock).orElseThrow().recipes());
+            var access = new Player(List.of(input(3), Stack.EMPTY));
+            var view = sessions.open(player, TARGET, primary, access).orElseThrow();
+            assertEquals(Result.APPLIED, sessions.select(player, view.token(), 1, access));
+            assertEquals(List.of(input(1), new Stack(OUTPUT, 2, 16, true)), access.inventory());
+        }
     }
 
     @Test

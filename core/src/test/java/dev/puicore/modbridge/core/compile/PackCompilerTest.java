@@ -570,6 +570,45 @@ class PackCompilerTest {
     }
 
     @Test
+    void 名前付きの加工は直接指定と同じパックを生成し未登録の参照を拒否する() throws IOException {
+        List<Path> inputs = List.of(jar("fixture.jar", fixture("pmb_fixture")));
+        BridgeIr ir = Analyzer.analyzePaths(inputs);
+        var jars = Analyzer.jarFiles(inputs);
+        String action = """
+                {"id":"test:refine","label":"加工","input":{"item":"minecraft:copper_ingot","count":2},
+                 "output":{"item":"pmb_fixture:test_ingot","count":1}}
+                """;
+        String rule = """
+                {"schema":"modbridge.adapter-rules","schemaVersion":1,"adapters":[{
+                  "id":"test:adapter","targetMod":"pmb_fixture","versions":["1.0.0"],"modes":["B"],%s
+                  "menus":[{"id":"test:bench","title":"加工台","blocks":["pmb_fixture:test_block"],"maxDistance":5,%s},
+                           {"id":"test:other","title":"鍛冶台","blocks":["minecraft:smithing_table"],"maxDistance":5,%s}]
+                }]}
+                """;
+        String embeddedMenu = "\"recipes\":[" + action + "]";
+        String actionIds = "\"actions\":[\"test:refine\"]";
+        String namedRule = rule.formatted("\"actions\":[" + action + "],", actionIds, actionIds);
+        Path file = dir.resolve("named-actions.json");
+        Files.writeString(file, rule.formatted("", embeddedMenu, embeddedMenu));
+        var embedded = PackCompiler.compile(ir, jars, new PackCompiler.Settings("Fixture", "fixture", AdapterRules.readDocument(file)));
+        Files.writeString(file, namedRule);
+        var named = PackCompiler.compile(ir, jars, new PackCompiler.Settings("Fixture", "fixture", AdapterRules.readDocument(file)));
+        assertTrue(embedded.ok(), embedded.diagnostics().toString());
+        assertTrue(named.ok(), named.diagnostics().toString());
+        PackCompiler.OUTPUT_FILES.forEach(output -> assertArrayEquals(embedded.outputs().get(output), named.outputs().get(output), output));
+
+        Files.writeString(file, rule.formatted("\"actions\":[" + action + "],", actionIds, "\"actions\":[\"test:missing\"]"));
+        var unknown = PackCompiler.compile(ir, jars, new PackCompiler.Settings("Fixture", "fixture", AdapterRules.readDocument(file)));
+        assertFalse(unknown.ok());
+        assertTrue(unknown.outputs().isEmpty());
+        assertTrue(unknown.diagnostics().stream().anyMatch(d -> d.code().equals("ADAPTER_RULES_INVALID")
+                && d.message().contains("test:other") && d.message().contains("test:missing")));
+
+        Files.writeString(file, namedRule.replace(actionIds, actionIds + "," + embeddedMenu));
+        assertThrows(IOException.class, () -> AdapterRules.readDocument(file));
+    }
+
+    @Test
     void 変換元の識別子と種類が入力に無いルールは成果物を生成しない() throws IOException {
         List<Path> inputs = List.of(jar("fixture.jar", fixture("pmb_fixture")));
         Path ruleFile = Files.writeString(dir.resolve("invalid-mappings.json"), """

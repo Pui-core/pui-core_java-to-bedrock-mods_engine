@@ -1,9 +1,11 @@
 package dev.puicore.modbridge.core.adapter;
 
+import dev.puicore.modbridge.core.adapter.Adapter.ActionMenu;
 import dev.puicore.modbridge.core.adapter.Adapter.Capability;
 import dev.puicore.modbridge.core.adapter.Adapter.Descriptor;
 import dev.puicore.modbridge.core.adapter.Adapter.Ids;
 import dev.puicore.modbridge.core.adapter.Adapter.Menu;
+import dev.puicore.modbridge.core.adapter.Adapter.Recipe;
 import dev.puicore.modbridge.core.ir.BridgeIr.Kind;
 import dev.puicore.modbridge.core.ir.BridgeIr.Mode;
 import java.util.ArrayList;
@@ -91,6 +93,7 @@ public final class AdapterRegistry implements AutoCloseable {
         } finally {
             registration.finished = true;
         }
+        registration.resolveMenus();
         descriptors.add(descriptor);
     }
 
@@ -115,6 +118,17 @@ public final class AdapterRegistry implements AutoCloseable {
 
     public List<Menu> menus() {
         return machines.values().stream().distinct().sorted(Comparator.comparing(Menu::id)).toList();
+    }
+
+    private void registerMenu(Menu menu) {
+        if (!menuIds.add(menu.id())) {
+            throw new IllegalArgumentException("メニュー ID が重複: " + menu.id());
+        }
+        for (String block : menu.blocks()) {
+            if (machines.putIfAbsent(block, menu) != null) {
+                throw new IllegalArgumentException("同じブロックのメニューが重複: " + block);
+            }
+        }
     }
 
     @Override
@@ -142,6 +156,8 @@ public final class AdapterRegistry implements AutoCloseable {
     private final class Registration implements Adapter.Registrar {
         private final Descriptor descriptor;
         private final Thread registering = Thread.currentThread();
+        private final Map<String, Recipe> actions = new HashMap<>();
+        private final List<ActionMenu> actionMenus = new ArrayList<>();
         private boolean finished;
 
         Registration(Descriptor descriptor) {
@@ -159,15 +175,36 @@ public final class AdapterRegistry implements AutoCloseable {
         }
 
         @Override
+        public void action(Recipe action) {
+            require(Capability.MACHINE_ACTION);
+            if (actions.putIfAbsent(action.id(), action) != null) {
+                throw new IllegalArgumentException("加工 ID が重複: " + descriptor.id() + " " + action.id());
+            }
+        }
+
+        @Override
         public void menu(Menu menu) {
             require(Capability.MACHINE_MENU);
-            if (!menuIds.add(menu.id())) {
-                throw new IllegalArgumentException("メニュー ID が重複: " + menu.id());
-            }
-            for (String block : menu.blocks()) {
-                if (machines.putIfAbsent(block, menu) != null) {
-                    throw new IllegalArgumentException("同じブロックのメニューが重複: " + block);
-                }
+            registerMenu(menu);
+        }
+
+        @Override
+        public void menu(ActionMenu menu) {
+            require(Capability.MACHINE_MENU);
+            require(Capability.MACHINE_ACTION);
+            actionMenus.add(Objects.requireNonNull(menu));
+        }
+
+        private void resolveMenus() {
+            for (ActionMenu menu : actionMenus) {
+                List<Recipe> recipes = menu.actions().stream().map(id -> {
+                    Recipe action = actions.get(id);
+                    if (action == null) {
+                        throw new IllegalArgumentException("メニュー " + menu.id() + " の加工 ID が未登録: " + id);
+                    }
+                    return action;
+                }).toList();
+                registerMenu(new Menu(menu.id(), menu.title(), menu.blocks(), menu.maxDistance(), recipes));
             }
         }
 

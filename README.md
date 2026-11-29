@@ -88,6 +88,8 @@ Fabric の `fabric.mod.json` に `modbridge-adapter` エントリーポイント
 
 `descriptor()` で API 版、対象 MOD ID、対応する版の文字列、`Mode.A`、`MACHINE_MENU` を宣言し、起動時の `register()` でメニューを登録します。終了処理が必要な場合は `shutdown()` を実装します。メニューとレシピには名前空間付き ID を付け、加工台・材料・結果は Java の登録 ID で指定します。 [Adapter API](core/src/main/java/dev/puicore/modbridge/core/adapter/Adapter.java) · [動作するサンプル](fixtures/fabric-fixture/src/main/java/dev/puicore/modbridge/fixture/FixtureMachineAdapter.java)
 
+`descriptor()` は対象 MOD や版の照合に使われます。リソースの確保は `register()` で行い、途中で失敗した場合も `shutdown()` で確保済みの分を解放してください。エンジンは登録を開始したアダプターを逆順に終了し、停止処理で発生したエラーも記録します。
+
 加工を複数のメニューで使う場合は `MACHINE_ACTION` も宣言します。`registrar.action(recipe)` で材料・個数・結果を登録し、`ActionMenu` に同じアダプターの加工 ID を表示順に指定します。この登録方法を使うアダプターには PuiModBridge v0.4.0 以降が必要です。加工を直接指定する `Menu` も使用できます。
 
 fixture の `pmb_fixture` を許可すると、`pmb_fixture:test_block` が加工台になり、銅インゴット2個を試験用インゴット1個に交換できます。応答は30秒以内に1回使えます。加工時に距離、権限、ブロック、材料、出力先の空きを確認し、結果をアクションバーで知らせます。スニーク中は通常どおりブロックを操作できます。
@@ -116,7 +118,7 @@ Bedrock 側の識別子を指定する `mappings` は `modes: ["B"]` のルー�
 
 サバイバルのメンバーとオペレーターが加工台を操作できます。スクリプトは画面を開くときと選択を受け付けるときにこの権限を確認します。スニーク中は通常のブロック操作ができます。選択の有効期間は600サーバーティックで、処理結果はアクションバーに出ます。既定のスタックと結合できる材料を使います。必要な個数または出力先が足りなければ、所持品を変更しません。
 
-加工メニューを含むパックは Bedrock 1.21.100 以上と安定版の `@minecraft/server` 2.1.0、`@minecraft/server-ui` 2.0.0 を要求します。加工台には Bedrock 標準のプレイヤー権限が適用されます。他のアドオンが領域ごとに設ける操作制限との連携は未対応です。Minecraft for Windows 26.65 のローカルワールドで、両方の加工画面、材料の消費と結果の追加、ワールド再読込後の保存を確認済みです。公式 BDS での動作は実機確認待ちです。[Bedrock 1.21.100 の変更履歴](https://feedback.minecraft.net/hc/en-us/articles/38581287884557-Minecraft-1-21-100-Bedrock)
+加工メニューを含むパックは Bedrock 1.21.100 以上と安定版の `@minecraft/server` 2.1.0、`@minecraft/server-ui` 2.0.0 を要求します。加工台には Bedrock 標準のプレイヤー権限が適用されます。他のアドオンが領域ごとに設ける操作制限との連携は未対応です。Minecraft for Windows 26.65 のローカルワールドで、両方の加工画面、在庫の更新、ワールド再読込後の保存を確認しました。公式 Windows BDS では PC とスマートフォンの同時入場、丸石圧縮、再起動後の所持品の保持を確認しました。Linux BDS では検証用クライアントでパック配信・フォーム応答・所持品を確認し、純正クライアントからのブロック操作と画面表示は実機確認待ちです。[Bedrock 1.21.100 の変更履歴](https://feedback.minecraft.net/hc/en-us/articles/38581287884557-Minecraft-1-21-100-Bedrock) · [検証記録](docs/adr/0006-mode-b-behavior-pack.md)
 
 ## 接続スパイク（Mode A）
 

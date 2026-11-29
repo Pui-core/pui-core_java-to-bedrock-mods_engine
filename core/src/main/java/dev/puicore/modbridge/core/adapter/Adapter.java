@@ -16,6 +16,7 @@ public interface Adapter {
 
     void register(Registrar registrar);
 
+    /** 登録の開始後に呼ばれる。register が途中で失敗した場合も、確保済みのリソースを解放する。 */
     default void shutdown() {}
 
     enum Capability { IDENTIFIER_MAPPING, MACHINE_MENU, MACHINE_ACTION }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +26,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -88,6 +90,70 @@ class MachineSessionsTest {
             assertThrows(IllegalStateException.class, () -> savedRegistrar.get().menu(MENU));
         }
         assertEquals(1, closed.get());
+    }
+
+    @Test
+    void 外部アダプターの停止でエラーが出ても全件を逆順に終了する() {
+        List<String> stopped = new ArrayList<>();
+        var unavailable = new NoClassDefFoundError("SDK linkage");
+        var runtimeFailure = new IllegalStateException("SDK cleanup");
+        var adapters = List.of(
+                lifecycleAdapter("first", () -> {}, () -> stopped.add("first")),
+                lifecycleAdapter("second", () -> {}, () -> {
+                    stopped.add("second");
+                    throw runtimeFailure;
+                }),
+                lifecycleAdapter("third", () -> {}, () -> {
+                    stopped.add("third");
+                    throw unavailable;
+                }));
+        var registry = AdapterRegistry.load(List.of(), Set.of(), Map.of("pmb_fixture", "1.0"), Mode.A, adapters);
+
+        var failure = assertThrows(IllegalStateException.class, registry::close);
+        assertEquals(List.of(unavailable, runtimeFailure), List.of(failure.getSuppressed()));
+        registry.close();
+        assertEquals(List.of("third", "second", "first"), stopped);
+    }
+
+    @Test
+    void 登録失敗時に停止処理でエラーが出ても元の原因を返す() {
+        List<String> stopped = new ArrayList<>();
+        var registrationFailure = new IllegalArgumentException("invalid registration");
+        var cleanupFailure = new NoClassDefFoundError("SDK linkage");
+        var adapters = List.of(
+                lifecycleAdapter("first", () -> {}, () -> stopped.add("first")),
+                lifecycleAdapter("second", () -> { throw registrationFailure; }, () -> {
+                    stopped.add("second");
+                    throw cleanupFailure;
+                }));
+
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> AdapterRegistry.load(List.of(), Set.of(), Map.of("pmb_fixture", "1.0"), Mode.A, adapters));
+
+        assertSame(registrationFailure, failure);
+        assertEquals(List.of("second", "first"), stopped);
+        assertEquals(1, failure.getSuppressed().length);
+        assertEquals(List.of(cleanupFailure), List.of(failure.getSuppressed()[0].getSuppressed()));
+    }
+
+    private static Adapter lifecycleAdapter(String name, Runnable onRegister, Runnable onShutdown) {
+        return new Adapter() {
+            @Override
+            public Descriptor descriptor() {
+                return new Descriptor("pmb_fixture:" + name, API_VERSION, "pmb_fixture", Set.of("1.0"),
+                        Set.of(Mode.A), Set.of(Capability.MACHINE_MENU));
+            }
+
+            @Override
+            public void register(Registrar registrar) {
+                onRegister.run();
+            }
+
+            @Override
+            public void shutdown() {
+                onShutdown.run();
+            }
+        };
     }
 
     @Test

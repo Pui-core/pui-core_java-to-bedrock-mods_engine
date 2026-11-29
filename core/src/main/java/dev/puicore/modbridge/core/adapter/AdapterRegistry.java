@@ -64,8 +64,10 @@ public final class AdapterRegistry implements AutoCloseable {
         } catch (RuntimeException | Error failure) {
             try {
                 registry.close();
-            } catch (RuntimeException cleanup) {
-                failure.addSuppressed(cleanup);
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) {
+                    failure.addSuppressed(cleanup);
+                }
             }
             throw failure;
         }
@@ -141,7 +143,7 @@ public final class AdapterRegistry implements AutoCloseable {
         for (Adapter adapter : adapters.reversed()) {
             try {
                 adapter.shutdown();
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | Error failure) {
                 if (problem == null) {
                     problem = new IllegalStateException("アダプターの停止に失敗");
                 }

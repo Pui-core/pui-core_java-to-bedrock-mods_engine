@@ -56,8 +56,6 @@ import org.geysermc.geyser.api.pack.option.ResourcePackOption;
 /** ミニマップと全画面のビューポート。地形と JourneyMap の地点をプレイヤー別に描く。 */
 final class JourneyMapViews {
     private static final int ZOOM_LIMIT = 32;
-    // JourneyMap のレーダーと同じく、上下に離れた相手は地図に出さない。
-    private static final int RADAR_VERTICAL_BLOCKS = 16;
     private static final int COORDINATE_LIMIT = 29_999_984;
     private static final int VIEW_UPDATE_TICKS = 5;
     private static final int TERRAIN_UPDATE_TICKS = 20;
@@ -312,12 +310,16 @@ final class JourneyMapViews {
         if (!rules.playerRadar() && !rules.villagerRadar() && !rules.animalRadar() && !rules.mobRadar()) {
             return;
         }
-        double halfWidth = viewport.width() * viewport.scale() / 2.0;
-        double halfHeight = viewport.height() * viewport.scale() / 2.0;
-        var area = new AABB(viewport.x() - halfWidth, player.getY() - RADAR_VERTICAL_BLOCKS, viewport.z() - halfHeight,
-                viewport.x() + halfWidth, player.getY() + RADAR_VERTICAL_BLOCKS, viewport.z() + halfHeight);
+        // 端のマスを取りこぼさないよう 1 マス広く探す。枠の外は mark が捨てる。
+        double halfWidth = (viewport.width() / 2.0 + 1) * viewport.scale();
+        double halfHeight = (viewport.height() / 2.0 + 1) * viewport.scale();
+        var area = new AABB(viewport.x() - halfWidth, player.getY() - rules.radarHeight(), viewport.z() - halfHeight,
+                viewport.x() + halfWidth, player.getY() + rules.radarHeight(), viewport.z() + halfHeight);
+        // 全画面地図は遠くへ移動できる。JourneyMap の設定距離は自分からの水平距離で切る。
+        double limit = (double) rules.radarDistance() * rules.radarDistance();
         var nearby = player.level().getEntitiesOfClass(LivingEntity.class, area,
-                entity -> entity != player && entity.isAlive() && !entity.isInvisible() && !entity.isSpectator());
+                entity -> entity != player && entity.isAlive() && !entity.isInvisible() && !entity.isSpectator()
+                        && horizontalDistanceSquared(entity, player) <= limit);
         for (int kind : new int[] {ANIMAL, VILLAGER, HOSTILE, OTHER_PLAYER}) {
             for (LivingEntity entity : nearby) {
                 if (radarKind(entity, rules) == kind) {
@@ -325,6 +327,12 @@ final class JourneyMapViews {
                 }
             }
         }
+    }
+
+    private static double horizontalDistanceSquared(LivingEntity entity, ServerPlayer player) {
+        double x = entity.getX() - player.getX();
+        double z = entity.getZ() - player.getZ();
+        return x * x + z * z;
     }
 
     private static int radarKind(LivingEntity entity, JourneyMapRules rules) {

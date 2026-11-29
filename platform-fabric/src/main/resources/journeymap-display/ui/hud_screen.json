@@ -135,7 +135,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5b_') = #bossName) or not ((#bossName - 'PMBJM5c_') = #bossName) or not ((#bossName - 'PMBJM5d_') = #bossName))",
+              "source_property_name": "((not ((#bossName - 'PMBJM5b_') = #bossName)) or (not ((#bossName - 'PMBJM5c_') = #bossName)) or (not ((#bossName - 'PMBJM5d_') = #bossName)))",
               "target_property_name": "#visible"
             }
           ]
@@ -156,7 +156,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5c_') = #bossName) or not ((#bossName - 'PMBJM5d_') = #bossName))",
+              "source_property_name": "((not ((#bossName - 'PMBJM5c_') = #bossName)) or (not ((#bossName - 'PMBJM5d_') = #bossName)))",
               "target_property_name": "#visible"
             }
           ]
@@ -177,7 +177,7 @@
             },
             {
               "binding_type": "view",
-              "source_property_name": "(not ((#bossName - 'PMBJM5d_') = #bossName))",
+              "source_property_name": "((not ((#bossName - 'PMBJM5d_') = #bossName)))",
               "target_property_name": "#visible"
             }
           ]

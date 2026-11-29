@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -263,7 +264,7 @@ final class JourneyMapViews {
         long ticks = Math.floorMod(player.level().getDefaultClockTime(), 24000L);
         long hour = (ticks / 1000 + 6) % 24;
         long minute = ticks % 1000 * 60 / 1000;
-        return String.format("%02d:%02d %s", hour, minute, player.level().isBrightOutside() ? "Daytime" : "Nighttime");
+        return String.format(Locale.ROOT, "%02d:%02d %s", hour, minute, player.level().isBrightOutside() ? "Daytime" : "Nighttime");
     }
 
     /** 例: x: 84, z: 121, y: 74 (4) の下にバイオーム名。座標を隠す設定ではバイオーム名だけ。 */

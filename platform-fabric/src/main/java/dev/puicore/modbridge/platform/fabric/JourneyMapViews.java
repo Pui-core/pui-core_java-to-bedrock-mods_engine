@@ -347,9 +347,10 @@ final class JourneyMapViews {
             for (int column = 0; column < viewport.width(); column++) {
                 int x = viewport.x() + (column - viewport.width() / 2) * viewport.scale();
                 colors[row * viewport.width() + column] = terrain.colorAt(x, z);
-                // チャンクの境界を含むマスに格子の線を付ける。縮小しすぎると線だらけになるので付けない。
+                // チャンクの境界を含むマスに格子の線を付ける。1 マスは [x, x + 縮尺) のブロックを表す。
+                // 縮小しすぎると線だらけになるので付けない。
                 int grid = viewport.scale() > GRID_SCALE_MAX ? 0
-                        : (Math.floorMod(z, 16) < viewport.scale() ? 1 : 0) | (Math.floorMod(x, 16) < viewport.scale() ? 2 : 0);
+                        : (Math.floorMod(-z, 16) < viewport.scale() ? 1 : 0) | (Math.floorMod(-x, 16) < viewport.scale() ? 2 : 0);
                 shades[row * viewport.width() + column] = terrain.shadeAt(x, z) | grid << 2;
             }
         }

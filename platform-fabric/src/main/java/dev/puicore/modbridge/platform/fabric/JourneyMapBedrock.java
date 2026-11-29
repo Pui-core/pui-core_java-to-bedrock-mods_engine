@@ -215,7 +215,7 @@ final class JourneyMapBedrock {
             return;
         }
         Identifier dimension = Identifier.tryParse(point.getPrimaryDimension());
-        boolean showCoordinates = rules(player).coordinates() && dimension != null && JourneyMapRules.read(dimension).coordinates();
+        boolean showCoordinates = showsCoordinates(player, point);
         var form = SimpleForm.builder().title(shortName(point))
                 .content(showCoordinates ? dimension + "\nX " + point.getX() + "  Y " + point.getY() + "  Z " + point.getZ()
                         : "座標は非表示です。")
@@ -241,6 +241,12 @@ final class JourneyMapBedrock {
         connection.sendForm(form.build());
     }
 
+    /** 自分のいるディメンションと、ウェイポイントのディメンションの両方が座標の表示を許すときだけ見せる。 */
+    private static boolean showsCoordinates(ServerPlayer player, Waypoint point) {
+        Identifier dimension = Identifier.tryParse(point.getPrimaryDimension());
+        return rules(player).coordinates() && dimension != null && JourneyMapRules.read(dimension).coordinates();
+    }
+
     /** JourneyMap のウェイポイント編集画面にあたる。名前・座標・地図への表示を変える。 */
     private static void editWaypoint(ServerPlayer player, GeyserConnection connection, String guid, int page) {
         Waypoint point = api().getWaypoint(player.getUUID(), guid);
@@ -248,10 +254,10 @@ final class JourneyMapBedrock {
             showWaypoints(player, connection, false, page);
             return;
         }
-        boolean coordinates = rules(player).coordinates();
+        boolean coordinates = showsCoordinates(player, point);
         var form = CustomForm.builder().title("ウェイポイントを編集")
-                .input("名前（32文字まで）", "", shortName(point))
-                .toggle("地図に表示する", point.isEnabled());
+                .input("名前（32文字まで）", "", editableName(point))
+                .toggle("地図に表示する", point.isEnabled() && point.showOnMap());
         if (coordinates) {
             form.input("X", "", String.valueOf(point.getX()))
                     .input("Y", "", String.valueOf(point.getY()))
@@ -260,7 +266,7 @@ final class JourneyMapBedrock {
         form.validResultHandler(onResponse(player, connection, response -> {
             if (!allowed(player, false)) return;
             Waypoint current = api().getWaypoint(player.getUUID(), guid);
-            if (current == null) return;
+            if (current == null || showsCoordinates(player, current) != coordinates) return;
             String name = validName(response.asInput(0));
             if (name == null) {
                 tell(player, "表示できる文字で1〜32文字の名前を入力してください。");
@@ -279,13 +285,39 @@ final class JourneyMapBedrock {
                 }
             }
             // サーバー API に更新の操作はないので、同じ ID のまま入れ直す。
+            // 入れ直しに失敗したら元の内容で戻し、ウェイポイントを失わないようにする。
+            String oldName = current.getName();
+            boolean oldEnabled = current.isEnabled();
+            boolean oldOnMap = current.showOnMap();
+            int oldX = current.getX();
+            int oldY = current.getY();
+            int oldZ = current.getZ();
+            boolean shown = response.asToggle(1);
             api().deletePlayerWaypoint(player.getUUID(), guid);
-            current.setName(name);
-            current.setEnabled(response.asToggle(1));
-            current.setPos(x, y, z);
-            api().addPlayerWaypoint(player.getUUID(), current);
-            tell(player, api().getWaypoint(player.getUUID(), guid) != null ? "ウェイポイントを更新しました。"
-                    : "サーバーがウェイポイントの更新を受け付けませんでした。");
+            boolean updated = false;
+            try {
+                current.setName(name);
+                current.setEnabled(shown);
+                // 地図は「有効」かつ「地図に表示」の地点だけを描く。
+                if (shown) current.setShowOnMap(true);
+                current.setPos(x, y, z);
+                api().addPlayerWaypoint(player.getUUID(), current);
+                updated = api().getWaypoint(player.getUUID(), guid) != null;
+            } catch (RuntimeException failure) {
+                ModBridgeFabric.LOG.warn("[modbridge] JourneyMap waypoint update failed", failure);
+            }
+            if (!updated) {
+                current.setName(oldName);
+                current.setEnabled(oldEnabled);
+                current.setShowOnMap(oldOnMap);
+                current.setPos(oldX, oldY, oldZ);
+                try {
+                    api().addPlayerWaypoint(player.getUUID(), current);
+                } catch (RuntimeException failure) {
+                    ModBridgeFabric.LOG.error("[modbridge] JourneyMap waypoint could not be restored: {}", guid, failure);
+                }
+            }
+            tell(player, updated ? "ウェイポイントを更新しました。" : "サーバーがウェイポイントの更新を受け付けませんでした。");
             showWaypoints(player, connection, false, page);
         }));
         connection.sendForm(form.build());
@@ -294,10 +326,18 @@ final class JourneyMapBedrock {
     private static Integer coordinate(String text, int limit) {
         try {
             int value = Integer.parseInt(text == null ? "" : text.strip());
-            return Math.abs(value) <= limit ? value : null;
+            return value >= -limit && value <= limit ? value : null;
         } catch (NumberFormatException invalid) {
             return null;
         }
+    }
+
+    /** 編集欄の初期値。そのまま送っても通るよう、使えない文字を除いて 32 文字に切る。 */
+    private static String editableName(Waypoint point) {
+        var name = new StringBuilder();
+        point.getName().codePoints().filter(c -> !Character.isISOControl(c) && c != '§').limit(32)
+                .forEach(name::appendCodePoint);
+        return name.toString().strip();
     }
 
     private static String validName(String rawName) {

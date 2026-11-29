@@ -189,7 +189,7 @@
                   },
                   {
                     "binding_type": "view",
-                    "source_property_name": "(('%.24s' * #bossName) - 'PMBJM5e_')",
+                    "source_property_name": "(('%.27s' * #bossName) - 'PMBJM5e_')",
                     "target_property_name": "#info_text"
                   }
                 ]
@@ -249,11 +249,52 @@
                   },
                   {
                     "binding_type": "view",
-                    "source_property_name": "(#bossName - ('%.24s' * #bossName))",
+                    "source_property_name": "(#bossName - ('%.27s' * #bossName))",
                     "target_property_name": "#info_text"
                   }
                 ]
               }
+            }
+          ]
+        }
+      },
+      {
+        "probe": {
+          "type": "label",
+          "text": "#probe_text",
+          "font_scale_factor": 0.7,
+          "color": [
+            1,
+            1,
+            0.4
+          ],
+          "shadow": true,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            -40,
+            126
+          ],
+          "size": [
+            200,
+            10
+          ],
+          "layer": 9,
+          "bindings": [
+            {
+              "binding_name": "#bossName",
+              "binding_type": "collection",
+              "binding_collection_name": "boss_bars"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(not ((#bossName - 'PMBJM5t_') = #bossName))",
+              "target_property_name": "#visible"
+            },
+            {
+              "binding_type": "view",
+              "source_property_name": "(#bossName - 'PMBJM5t_')",
+              "target_property_name": "#probe_text"
             }
           ]
         }
@@ -282,7 +323,7 @@
       },
       {
         "binding_type": "view",
-        "source_property_name": "((#bossName - 'PMBJM5e_') = #bossName)",
+        "source_property_name": "(((#bossName - 'PMBJM5e_') = #bossName) and ((#bossName - 'PMBJM5t_') = #bossName))",
         "target_property_name": "#visible"
       }
     ],

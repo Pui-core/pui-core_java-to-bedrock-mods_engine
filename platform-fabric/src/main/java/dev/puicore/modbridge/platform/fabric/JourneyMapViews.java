@@ -231,6 +231,7 @@ final class JourneyMapViews {
             String[] bars = Arrays.copyOf(JourneyMapPresentation.encodeHud(frame.colors(), frame.markers()), HUD_BARS);
             bars[HUD_BANDS] = JourneyMapPresentation.encodeInfo(timeText(player), positionText(player, rules));
             map.show(player, bars);
+            map.probe(player);
         }
     }
 
@@ -443,7 +444,29 @@ final class JourneyMapViews {
             System.arraycopy(next, 0, texts, 0, HUD_BARS);
         }
 
+        // 統合版が同時に表示できるボスバーの本数を実機で測るための、検証用の追加分。
+        // -Dmodbridge.journeymap.probe=N のときだけ N 本を足し、番号を地図の下に並べて表示する。
+        private static final int PROBES = Integer.getInteger("modbridge.journeymap.probe", 0);
+        private ServerBossEvent[] probes;
+
+        void probe(ServerPlayer player) {
+            if (PROBES <= 0 || probes != null) return;
+            probes = new ServerBossEvent[PROBES];
+            for (int index = 0; index < PROBES; index++) {
+                String name = JourneyMapPresentation.FRAME_PREFIX + "t_" + " ".repeat(index * 5) + (HUD_BARS + index + 1);
+                probes[index] = new ServerBossEvent(UUID.randomUUID(), Component.literal(name),
+                        BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS);
+                probes[index].addPlayer(player);
+            }
+        }
+
         void hide() {
+            if (probes != null) {
+                for (ServerBossEvent probe : probes) {
+                    probe.removeAllPlayers();
+                }
+                probes = null;
+            }
             if (overlays != null) {
                 for (ServerBossEvent overlay : overlays) {
                     overlay.removePlayer(owner);

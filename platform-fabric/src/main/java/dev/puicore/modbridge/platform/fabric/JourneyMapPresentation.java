@@ -31,7 +31,7 @@ final class JourneyMapPresentation {
     static final String FRAME_PREFIX = "PMBJM5";
     static final String MAP_TITLE = "JourneyMap 地図";
     // 固定 Geyser はボスバー名を 256 文字に制限する。1 本に 21×5 マスを 2 桁ずつ載せると、
-    // 接頭辞・詰め物・向きの 1 桁を合わせて 222 文字。4 本を縦に並べて 21×20 マスにし、円形に切り抜く。
+    // 接頭辞と向きの 1 桁を合わせて 219 文字。4 本を縦に並べて 21×20 マスにし、円形に切り抜く。
     static final int HUD_WIDTH = 21;
     static final int HUD_BAND_ROWS = 5;
     static final int HUD_BANDS = 4;
@@ -57,9 +57,9 @@ final class JourneyMapPresentation {
     private static final int HUD_TILE = 4;
     private static final int MAP_TILE = 8;
     private static final int PREFIX_LENGTH = FRAME_PREFIX.length() + 2;
-    // 実機では接頭辞の直後（8〜10 文字目）を読む画像だけが正しく選ばれなかった。
-    // 画像が読む文字は 11 文字目以降に置き、間を '0' で埋める。
-    private static final int DATA_START = 12;
+    // Geyser はボスバー名の先頭に書式の初期化コード「§r」を足す。UI の '%.Ns' はバイト数で切るため、
+    // ボスバー名を読む式は 3 バイト後ろへずらす。フォームの本文には付かない。
+    private static final int BOSS_NAME_SHIFT = 3;
     private static final String MAP_PREFIX = FRAME_PREFIX + "m_";
     // 画像名の末尾 1 文字。大文字と小文字を区別しない環境でも重ならない 36 文字に限る。
     private static final String SYMBOLS = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -95,9 +95,8 @@ final class JourneyMapPresentation {
         int center = HUD_HEIGHT / 2 * HUD_WIDTH + HUD_WIDTH / 2;
         var bands = new String[HUD_BANDS];
         for (int band = 0; band < HUD_BANDS; band++) {
-            var frame = new StringBuilder(DATA_START + perBand * 2);
+            var frame = new StringBuilder(PREFIX_LENGTH + 1 + perBand * 2);
             frame.append(FRAME_PREFIX).append((char) ('a' + band)).append('_');
-            frame.repeat('0', DATA_START - 1 - PREFIX_LENGTH);
             // 自分の矢印は中央のマスに固定し、向きだけをマスの直前の 1 桁で送る。
             frame.append(center / perBand == band ? arrow(markers[center]) : '0');
             for (int index = band * perBand; index < (band + 1) * perBand; index++) {
@@ -128,9 +127,8 @@ final class JourneyMapPresentation {
     }
 
     static String encodeMap(int[] colors, int[] markers) {
-        var frame = new StringBuilder(DATA_START + colors.length * 3);
+        var frame = new StringBuilder(PREFIX_LENGTH + colors.length * 3);
         frame.append(MAP_PREFIX);
-        frame.repeat('0', DATA_START - PREFIX_LENGTH);
         for (int index = 0; index < colors.length; index++) {
             appendTile(frame, colors[index], markers[index]);
             frame.append(arrow(markers[index]));
@@ -169,8 +167,9 @@ final class JourneyMapPresentation {
                     manifest.transferTo(zip);
                 }
                 zip.closeEntry();
-                writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_BAND_ROWS, HUD_TILE, false);
-                writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, MAP_TILE, true);
+                writeUi(zip, "ui/hud_screen.json", "#bossName", HUD_WIDTH, HUD_BAND_ROWS, HUD_TILE, false,
+                        BOSS_NAME_SHIFT);
+                writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, MAP_TILE, true, 0);
                 writePng(zip, "textures/modbridge/journeymap_label.png", draw(canvas -> fill(canvas, 0x101828)));
                 writePng(zip, "textures/modbridge/journeymap_disc.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::disc));
                 writePng(zip, "textures/modbridge/journeymap_ring.png", draw(FRAME_IMAGE_SIZE, JourneyMapPresentation::ring));
@@ -226,17 +225,20 @@ final class JourneyMapPresentation {
      * ミニマップは先頭の 1 桁で向きを受ける矢印を中央に 1 つだけ置く。
      */
     private static void writeUi(ZipOutputStream zip, String file, String bindingName, int width, int height, int size,
-            boolean arrowPerTile) throws IOException {
+            boolean arrowPerTile, int shift) throws IOException {
         JsonObject ui;
         try (var input = new InputStreamReader(openTemplate(file), StandardCharsets.UTF_8)) {
             ui = JsonParser.parseReader(input).getAsJsonObject();
         }
         int tokenLength = arrowPerTile ? 3 : 2;
+        // 文字列の中の位置に、UI が読むときのずれを足す。
+        int header = shift + PREFIX_LENGTH;
+        int first = header + (arrowPerTile ? 0 : 1);
         JsonObject canvas = ui.getAsJsonObject("modbridge_journeymap_canvas");
         canvas.add("size", pair(width * size, height * size));
         var controls = new JsonArray();
         for (int index = 0; index < width * height; index++) {
-            int offset = DATA_START + index * tokenLength;
+            int offset = first + index * tokenLength;
             int x = index % width * size;
             int y = index / width * size;
             // 実機で表示できた目印と同じく、画像名は固定の名前と動的な 1 文字だけで決める。
@@ -249,7 +251,7 @@ final class JourneyMapPresentation {
         if (!arrowPerTile) {
             // 中央のマスは、縦の中央から始まる帯の先頭行にある。矢印はその帯だけに表示する。
             int arrowSize = size * 2;
-            var arrow = image("arrow", bindingName, "arrow_", DATA_START - 1,
+            var arrow = image("arrow", bindingName, "arrow_", header,
                     width / 2 * size + (size - arrowSize) / 2, (size - arrowSize) / 2, arrowSize, 3);
             char centerBand = (char) ('a' + HUD_BANDS / 2);
             var shown = new JsonObject();
@@ -263,7 +265,7 @@ final class JourneyMapPresentation {
         canvas.add("controls", controls);
         var caption = ui.getAsJsonObject("modbridge_journeymap_caption");
         if (caption != null) {
-            int end = DATA_START + width * height * tokenLength;
+            int end = first + width * height * tokenLength;
             caption.getAsJsonArray("bindings").get(1).getAsJsonObject()
                     .addProperty("source_property_name", "(" + bindingName + " - " + prefix(bindingName, end) + ")");
         }

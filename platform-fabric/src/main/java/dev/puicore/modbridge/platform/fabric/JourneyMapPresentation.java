@@ -43,8 +43,9 @@ final class JourneyMapPresentation {
     static final int HUD_HEIGHT = HUD_BAND_ROWS * HUD_BANDS;
     /** 地図の帯に続く、自分の向き・時刻・座標・バイオームを送る 1 本。 */
     static final int HUD_BARS = HUD_BANDS + 1;
-    static final int MAP_WIDTH = 19;
-    static final int MAP_HEIGHT = 15;
+    // 全画面地図。フォームの本文には長さの制限がないので、1 枚の文字列で送る。
+    static final int MAP_WIDTH = 37;
+    static final int MAP_HEIGHT = 29;
     /** 目印の番号。1〜8 は自分の向き（北から45度刻み）。 */
     static final int PLAYER = 1;
     static final int PERSONAL = 9;
@@ -58,7 +59,7 @@ final class JourneyMapPresentation {
 
     private static final int IMAGE_SIZE = 16;
     private static final int HUD_TILE = 2;
-    private static final int MAP_TILE = 8;
+    private static final int MAP_TILE = 4;
     private static final int HEADER_LENGTH = 8;
     // 帯の番号は 2 進数。立っている桁だけ大文字を置き、UI は桁ごとの余白を出し入れして縦位置を決める。
     private static final String BAND_BITS = "ACEG";
@@ -75,8 +76,7 @@ final class JourneyMapPresentation {
     private static final int SHADES = 3;
     // 画像の番号。0 は透明、1 からが地図色×陰影、続いて目印。
     private static final int FIRST_STAMP = 200;
-    private static final int FIRST_MAP_MARK = 260;
-    private static final int FIRST_MAP_ARROW = 270;
+    private static final int FIRST_ARROW_STAMP = 300;
     private static final String TEXTURES = "textures/modbridge/journeymap/";
     // 円の中心は自分のいるマスの中心、半径は UI 上の 41px。hud_screen.json の枠画像と合わせる。
     private static final int HUD_RADIUS = 41;
@@ -108,25 +108,8 @@ final class JourneyMapPresentation {
      * @param arrow 自分の向き。北を 0 として時計回りに 16 分割
      */
     static String[] encodeHud(int[] colors, int[] shades, int[] markers, int arrow, String time, String position) {
-        int[] images = new int[colors.length];
-        for (int index = 0; index < images.length; index++) {
-            if (insideCircle(index % HUD_WIDTH, index / HUD_WIDTH)) {
-                images[index] = terrainImage(colors[index], shades[index]);
-            }
-        }
-        // 1 マスは 2px しかないので、目印は周囲 3×3 マスに 1 枚の絵を分けて置く。
-        for (int kind : STAMP_ORDER) {
-            for (int index = 0; index < markers.length; index++) {
-                if (markers[index] != kind) continue;
-                for (int part = 0; part < 9; part++) {
-                    int column = index % HUD_WIDTH + part % 3 - 1;
-                    int row = index / HUD_WIDTH + part / 3 - 1;
-                    if (column >= 0 && column < HUD_WIDTH && row >= 0 && row < HUD_HEIGHT && insideCircle(column, row)) {
-                        images[row * HUD_WIDTH + column] = FIRST_STAMP + (kind - PERSONAL) * 9 + part;
-                    }
-                }
-            }
-        }
+        // 自分の矢印は情報欄のボスバーで送るので、地図には置かない。
+        int[] images = compose(colors, shades, markers, HUD_WIDTH, true, false);
         int perBand = HUD_WIDTH * HUD_BAND_ROWS;
         var bars = new String[HUD_BARS];
         for (int band = 0; band < HUD_BANDS; band++) {
@@ -152,13 +135,49 @@ final class JourneyMapPresentation {
     static String encodeMap(int[] colors, int[] shades, int[] markers) {
         var frame = new StringBuilder(HEADER_LENGTH + colors.length * 2);
         frame.append(MAP_HEADER);
-        for (int index = 0; index < colors.length; index++) {
-            int marker = markers[index];
-            appendImage(frame, marker >= PLAYER && marker < PLAYER + 8 ? FIRST_MAP_ARROW + marker - PLAYER
-                    : marker >= PERSONAL && marker <= VILLAGER ? FIRST_MAP_MARK + marker - PERSONAL
-                    : terrainImage(colors[index], shades[index]));
+        for (int image : compose(colors, shades, markers, MAP_WIDTH, false, true)) {
+            appendImage(frame, image);
         }
         return frame.toString();
+    }
+
+    /**
+     * マスごとの画像番号を決める。1 マスは数 px しかないので、目印は周囲 3×3 マスに 1 枚の絵を分けて置く。
+     *
+     * @param circle 円の外のマスを描かない（ミニマップ）
+     * @param arrows 自分の矢印も目印として置く（全画面地図）
+     */
+    private static int[] compose(int[] colors, int[] shades, int[] markers, int width, boolean circle, boolean arrows) {
+        int height = colors.length / width;
+        int[] images = new int[colors.length];
+        for (int index = 0; index < images.length; index++) {
+            if (!circle || insideCircle(index % width, index / width)) {
+                images[index] = terrainImage(colors[index], shades[index]);
+            }
+        }
+        for (int layer = 0; layer <= STAMP_ORDER.length; layer++) {
+            for (int index = 0; index < markers.length; index++) {
+                int marker = markers[index];
+                int first;
+                if (layer < STAMP_ORDER.length) {
+                    if (marker != STAMP_ORDER[layer]) continue;
+                    first = FIRST_STAMP + (marker - PERSONAL) * 9;
+                } else {
+                    // 自分の矢印は最後に置き、ほかの目印より上に残す。
+                    if (!arrows || marker < PLAYER || marker >= PLAYER + 8) continue;
+                    first = FIRST_ARROW_STAMP + (marker - PLAYER) * 9;
+                }
+                for (int part = 0; part < 9; part++) {
+                    int column = index % width + part % 3 - 1;
+                    int row = index / width + part / 3 - 1;
+                    if (column >= 0 && column < width && row >= 0 && row < height
+                            && (!circle || insideCircle(column, row))) {
+                        images[row * width + column] = first + part;
+                    }
+                }
+            }
+        }
+        return images;
     }
 
     private static void appendImage(StringBuilder frame, int image) {
@@ -206,21 +225,11 @@ final class JourneyMapPresentation {
                     }
                 }
                 for (int kind = PERSONAL; kind <= VILLAGER; kind++) {
-                    Consumer<Graphics2D> shape = markShape(kind);
-                    writeImage(zip, FIRST_MAP_MARK + kind - PERSONAL, draw(shape));
-                    // 3×3 マスに分けて置く絵。48px に描いて 16px ずつ切り出す。
-                    var whole = draw(IMAGE_SIZE * 3, canvas -> {
-                        canvas.scale(3, 3);
-                        shape.accept(canvas);
-                    });
-                    for (int part = 0; part < 9; part++) {
-                        writeImage(zip, FIRST_STAMP + (kind - PERSONAL) * 9 + part,
-                                whole.getSubimage(part % 3 * IMAGE_SIZE, part / 3 * IMAGE_SIZE, IMAGE_SIZE, IMAGE_SIZE));
-                    }
+                    writeStamp(zip, FIRST_STAMP + (kind - PERSONAL) * 9, markShape(kind));
                 }
                 for (int direction = 0; direction < 8; direction++) {
                     double angle = direction * Math.PI / 4;
-                    writeImage(zip, FIRST_MAP_ARROW + direction, draw(canvas -> arrow(canvas, angle)));
+                    writeStamp(zip, FIRST_ARROW_STAMP + direction * 9, canvas -> arrow(canvas, angle));
                 }
                 for (int direction = 0; direction < 16; direction++) {
                     double angle = direction * Math.PI / 8;
@@ -239,6 +248,18 @@ final class JourneyMapPresentation {
 
     private static void writeImage(ZipOutputStream zip, int image, BufferedImage content) throws IOException {
         writePng(zip, TEXTURES + "t_" + imageName(image) + ".png", content);
+    }
+
+    /** 3×3 マスに分けて置く絵。48px に描いて 16px ずつ切り出す。 */
+    private static void writeStamp(ZipOutputStream zip, int first, Consumer<Graphics2D> shape) throws IOException {
+        var whole = draw(IMAGE_SIZE * 3, canvas -> {
+            canvas.scale(3, 3);
+            shape.accept(canvas);
+        });
+        for (int part = 0; part < 9; part++) {
+            writeImage(zip, first + part,
+                    whole.getSubimage(part % 3 * IMAGE_SIZE, part / 3 * IMAGE_SIZE, IMAGE_SIZE, IMAGE_SIZE));
+        }
     }
 
     private static Consumer<Graphics2D> markShape(int kind) {

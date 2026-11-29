@@ -102,7 +102,10 @@ final class JourneyMapWeb implements AutoCloseable {
         if (frame == null) {
             session.body = null;
         } else if (session.previous == null || session.body == null || !sameFrame(session.previous, frame)) {
-            int[] rgb = Arrays.stream(frame.colors()).map(JourneyMapPresentation::terrainRgb).toArray();
+            int[] rgb = new int[frame.colors().length];
+            for (int index = 0; index < rgb.length; index++) {
+                rgb[index] = JourneyMapPresentation.shadedRgb(frame.colors()[index], frame.shades()[index]);
+            }
             byte[] json = GSON.toJson(new WebFrame(frame.width(), rgb, frame.markers())).getBytes(StandardCharsets.UTF_8);
             session.body = json;
         }
@@ -111,6 +114,7 @@ final class JourneyMapWeb implements AutoCloseable {
 
     private static boolean sameFrame(JourneyMapViews.Frame before, JourneyMapViews.Frame after) {
         return before.width() == after.width() && Arrays.equals(before.colors(), after.colors())
+                && Arrays.equals(before.shades(), after.shades())
                 && Arrays.equals(before.markers(), after.markers());
     }
 

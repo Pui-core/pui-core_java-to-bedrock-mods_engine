@@ -35,6 +35,10 @@ final class JourneyMapBedrock {
                         .requires(source -> source.getEntity() instanceof ServerPlayer player
                                 && api() != null && connection(player) != null)
                         .executes(context -> open(context.getSource().getPlayerOrException()))
+                        .then(literal("web").executes(context -> {
+                            var player = context.getSource().getPlayerOrException();
+                            return JourneyMapViews.openWeb(player, connection(player));
+                        }))
                         .then(literal("map").executes(context -> {
                             var player = context.getSource().getPlayerOrException();
                             var connection = connection(player);
@@ -61,6 +65,10 @@ final class JourneyMapBedrock {
                 form.button(JourneyMapViews.isShown(player) ? "ミニマップを隠す" : "ミニマップを表示");
                 actions.add(() -> JourneyMapViews.toggle(player));
             }
+        }
+        if (JourneyMapViews.canOpenWeb(player, rules)) {
+            form.button("Webミニマップのリンクを表示");
+            actions.add(() -> JourneyMapViews.openWeb(player, connection));
         }
         if (rules.personal()) {
             form.button("現在地をウェイポイントに登録").button("個人ウェイポイント");

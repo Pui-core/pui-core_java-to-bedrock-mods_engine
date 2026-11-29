@@ -55,16 +55,28 @@ final class JourneyMapViews {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static GeyserApi subscribedGeyser;
     private static volatile ResourcePack displayPack;
+    private static JourneyMapWeb web;
 
     private JourneyMapViews() {}
 
     static void install() {
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> registerPack());
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> minimaps.remove(handler.getPlayer().getUUID()));
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            registerPack();
+            web = JourneyMapWeb.startConfigured();
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID player = handler.getPlayer().getUUID();
+            minimaps.remove(player);
+            if (web != null) web.revoke(player);
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             resetPack();
             minimaps.clear();
             rulesByDimension.clear();
+            if (web != null) {
+                web.close();
+                web = null;
+            }
         });
         ServerTickEvents.END_SERVER_TICK.register(JourneyMapViews::updateMinimaps);
     }
@@ -108,8 +120,11 @@ final class JourneyMapViews {
     }
 
     static boolean allowed(ServerPlayer player, JourneyMapRules rules) {
-        return displayPack != null && rules.surfaceMap() && !player.level().dimensionType().hasCeiling()
-                && packsRequired(GeyserApi.api());
+        return displayPack != null && allowsSurface(player, rules) && packsRequired(GeyserApi.api());
+    }
+
+    private static boolean allowsSurface(ServerPlayer player, JourneyMapRules rules) {
+        return rules.surfaceMap() && !player.level().dimensionType().hasCeiling();
     }
 
     static boolean hasDisplayPack(GeyserConnection connection) {
@@ -134,8 +149,23 @@ final class JourneyMapViews {
         return map == null || map.enabled;
     }
 
+    static boolean canOpenWeb(ServerPlayer player, JourneyMapRules rules) {
+        return web != null && rules.minimap() && allowsSurface(player, rules)
+                && player.isAlive() && !player.isSpectator();
+    }
+
+    static int openWeb(ServerPlayer player, GeyserConnection connection) {
+        var rules = JourneyMapBedrock.rules(player);
+        if (connection == null || !canOpenWeb(player, rules)) {
+            tell(player, "現在地のWebミニマップは利用できません。");
+            return 0;
+        }
+        tell(player, "ブラウザーでWebミニマップを開く\n" + web.open(player.getUUID(), connection));
+        return 1;
+    }
+
     private static void updateMinimaps(MinecraftServer server) {
-        if (displayPack == null || api() == null) {
+        if ((displayPack == null && web == null) || api() == null) {
             return;
         }
         int terrainPhase = Math.floorMod(server.getTickCount(), TERRAIN_UPDATE_TICKS);
@@ -147,15 +177,28 @@ final class JourneyMapViews {
             if (playerPhase % VIEW_UPDATE_TICKS != terrainPhase % VIEW_UPDATE_TICKS) {
                 continue;
             }
-            if (!hasDisplayPack(JourneyMapBedrock.connection(player))) {
-                MiniMap previous = minimaps.get(player.getUUID());
+            UUID id = player.getUUID();
+            var connection = JourneyMapBedrock.connection(player);
+            boolean nativeDisplay = hasDisplayPack(connection);
+            boolean webDisplay = web != null && web.isOpen(id, connection);
+            if (!nativeDisplay && !webDisplay) {
+                MiniMap previous = minimaps.get(id);
                 if (previous != null) previous.hide();
                 continue;
             }
             var dimension = player.level().dimension().identifier();
             var rules = rulesByDimension.computeIfAbsent(dimension, JourneyMapRules::read);
-            MiniMap map = minimaps.computeIfAbsent(player.getUUID(), ignored -> new MiniMap());
-            if (!allowed(player, rules) || player.isSpectator() || !player.isAlive()) {
+            MiniMap map = minimaps.computeIfAbsent(id, ignored -> new MiniMap());
+            if (!allowsSurface(player, rules) || player.isSpectator() || !player.isAlive()) {
+                map.hide();
+                map.scannedLevel = null;
+                if (webDisplay) web.publish(id, null);
+                continue;
+            }
+            boolean drawWeb = webDisplay && rules.minimap();
+            if (webDisplay && !drawWeb) web.publish(id, null);
+            boolean scanNative = nativeDisplay && allowed(player, rules);
+            if (!scanNative && !drawWeb) {
                 map.hide();
                 continue;
             }
@@ -164,13 +207,16 @@ final class JourneyMapViews {
                 terrain.explore(player);
                 map.scannedLevel = player.level();
             }
-            if (!rules.minimap() || !map.enabled) {
+            if (drawWeb) {
+                var viewport = centered(player, MAP_WIDTH, MAP_WIDTH);
+                web.publish(id, render(player, terrain, rules, viewport));
+            }
+            if (!scanNative || !rules.minimap() || !map.enabled) {
                 map.hide();
                 continue;
             }
             var viewport = centered(player, HUD_WIDTH, HUD_WIDTH).zoom(HUD_BLOCKS_PER_TILE);
-            String tiles = render(player, terrain, rules, viewport);
-            map.show(player, tiles);
+            map.show(player, render(player, terrain, rules, viewport).encode());
         }
     }
 
@@ -186,7 +232,7 @@ final class JourneyMapViews {
         }
         JourneyMapTerrain terrain = JourneyMapTerrain.forPlayer(player);
         terrain.explore(player);
-        String tiles = render(player, terrain, rules, viewport);
+        String tiles = render(player, terrain, rules, viewport).encode();
         var instructions = new StringBuilder(tiles).append("北が上  •  1 マス = ").append(viewport.scale()).append(" ブロック");
         if (rules.coordinates()) instructions.append("   X ").append(viewport.x()).append("  Z ").append(viewport.z());
         var form = SimpleForm.builder().title(JourneyMapPresentation.MAP_TITLE).content(instructions.toString());
@@ -221,7 +267,7 @@ final class JourneyMapViews {
         return new Viewport(player.getBlockX(), player.getBlockZ(), BLOCKS_PER_PIXEL, width, height);
     }
 
-    private static String render(ServerPlayer player, JourneyMapTerrain terrain, JourneyMapRules rules, Viewport viewport) {
+    private static Frame render(ServerPlayer player, JourneyMapTerrain terrain, JourneyMapRules rules, Viewport viewport) {
         int[] colors = new int[viewport.width() * viewport.height()];
         int[] markers = new int[colors.length];
         for (int row = 0; row < viewport.height(); row++) {
@@ -244,12 +290,18 @@ final class JourneyMapViews {
         }
         int angle = Math.floorMod(Math.round((player.getYRot() + 180f) / 45f), 8);
         viewport.mark(markers, player.getBlockX(), player.getBlockZ(), PLAYER + angle);
-        return JourneyMapPresentation.encode(colors, markers);
+        return new Frame(viewport.width(), colors, markers);
     }
 
     private static void markWaypoint(Waypoint point, String dimension, Viewport viewport, int[] markers, int marker) {
         if (point.isEnabled() && point.showOnMap() && dimension.equals(point.getPrimaryDimension())) {
             viewport.mark(markers, point.getX(), point.getZ(), marker);
+        }
+    }
+
+    record Frame(int width, int[] colors, int[] markers) {
+        String encode() {
+            return JourneyMapPresentation.encode(colors, markers);
         }
     }
 

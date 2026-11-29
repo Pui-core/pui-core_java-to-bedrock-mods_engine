@@ -40,6 +40,10 @@ final class JourneyMapPresentation {
 
     private JourneyMapPresentation() {}
 
+    static int terrainRgb(int color) {
+        return color == 0 ? 0x182128 : MapColor.byId(color).col;
+    }
+
     static String encode(int[] colors, int[] markers) {
         var frame = new StringBuilder(FRAME_PREFIX.length() + colors.length * TILE_TOKEN_LENGTH);
         frame.append(FRAME_PREFIX);
@@ -66,7 +70,7 @@ final class JourneyMapPresentation {
                 writeUi(zip, "ui/server_form.json", "#form_text", MAP_WIDTH, MAP_HEIGHT, 8);
                 writePng(zip, "textures/modbridge/journeymap_background.png", draw(canvas -> fill(canvas, 0x121c24)));
                 for (int color = 0; color < 64; color++) {
-                    int rgb = color == 0 ? 0x182128 : MapColor.byId(color).col;
+                    int rgb = terrainRgb(color);
                     writePng(zip, TEXTURES + "terrain_" + terrainRow(color) + "_" + terrainColumn(color) + ".png",
                             draw(canvas -> fill(canvas, rgb)));
                 }

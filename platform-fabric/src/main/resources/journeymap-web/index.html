@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JourneyMap ミニマップ</title>
+  <link rel="stylesheet" href="map.css">
+  <script src="map.js" defer></script>
+</head>
+<body>
+  <main class="minimap" aria-label="JourneyMap ミニマップ">
+    <div class="map" hidden>
+      <canvas width="190" height="190" role="img" aria-label="周辺地形、現在地とウェイポイント。北が上"></canvas>
+      <span class="north" aria-hidden="true">N</span>
+    </div>
+    <p role="status">地図を読み込み中…</p>
+  </main>
+</body>
+</html>
